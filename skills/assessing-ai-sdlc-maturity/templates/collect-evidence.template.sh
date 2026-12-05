@@ -76,8 +76,8 @@ IS_WINDOWS=0
 case "${OSTYPE:-}" in
   msys*|cygwin*|win32*)
     IS_WINDOWS=1
-    # Git Bash（MSYS）は / で始まる引数を C:/Program Files/Git/... に書き換えることがあるので止める
-    export MSYS_NO_PATHCONV=1
+    # MSYS_NO_PATHCONV=1 は一律には設定しない。ネイティブの jq.exe に一時ファイルのパス（/tmp/...）を渡すには、
+    # Git Bash による Windows 形式への自動変換が要るため（このスクリプトは / で始まるパス以外の引数を使わない）
     # Windows ネイティブの jq.exe は出力の改行を CRLF にするため、値の末尾に \r が付いて比較や JSON の組み立てが壊れる。
     # --binary（-b）で LF のまま出させる（-b は jq 1.6 の Linux 版などには無いので、Windows のときだけ付ける）
     jq() { command jq -b "$@"; }
