@@ -7,6 +7,7 @@ An agent skill that assesses how maturely a team uses AI across its software dev
 | Skill | Invocation | What it does |
 | --- | --- | --- |
 | [`assessing-ai-sdlc-maturity`](skills/assessing-ai-sdlc-maturity/SKILL.md) | `/assessing-ai-sdlc-maturity` | Scores a repository against a fixed criteria sheet (16 items × 7 levels) and records the baseline and re-assessments in a parent GitHub Issue |
+| [`advising-ai-sdlc-improvements`](skills/advising-ai-sdlc-improvements/SKILL.md) | `/advising-ai-sdlc-improvements` | Takes the frozen scoring result and your team's context (people, time, deadlines, constraints, priorities) and advises which improvements to do in what order — **without changing any score** |
 
 > **Language.** The skill (`SKILL.md`), its criteria sheet and the generated reports are written in **Japanese**. This README is a translation of [`README.ja.md`](README.ja.md). The skill works on repositories in any language, but the report you get back is in Japanese.
 
@@ -44,6 +45,7 @@ This makes `/assessing-ai-sdlc-maturity` available from every project. On Window
 git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git ~/ai-sdlc-maturity-model-skills
 mkdir -p ~/.claude/skills
 ln -s ~/ai-sdlc-maturity-model-skills/skills/assessing-ai-sdlc-maturity ~/.claude/skills/assessing-ai-sdlc-maturity
+ln -s ~/ai-sdlc-maturity-model-skills/skills/advising-ai-sdlc-improvements ~/.claude/skills/advising-ai-sdlc-improvements
 ```
 
 To update, run `git pull` in the cloned directory. You may also copy the `skills/assessing-ai-sdlc-maturity` directory instead of using a symlink. The copyright and license notices are at the end of `SKILL.md` and in the "出典とライセンス" (sources and licenses) section of `criteria.md`; do not remove them when copying.
@@ -103,6 +105,21 @@ What gets assessed is the files git tracks in your local checkout. If your check
 - The evidence JSON includes commit author names (`header.authors_top5`) and PR author logins (`l.pr_authors_window`). For public repositories these are replaced with placeholder names such as `author-1` when collected (`--anonymize-authors` of the evidence-collection script). Counts and rankings are kept.
 - When using it on a repository someone else maintains, get the maintainers' approval before creating Issues.
 
+### Getting improvement advice
+
+At the end of an assessment, the scoring skill freezes its result into `assessment-<date>.result.json` (scores, the evidence keys behind them, and the verbatim next-level criteria, with a hash of the evidence JSON) and asks whether you want advice tailored to your team. The advice runs as a separate skill **in a fresh context**, so the scoring conversation cannot leak into it and the advice cannot leak back into the next scoring.
+
+```text
+/advising-ai-sdlc-improvements ./assessment-2026-12-05.result.json                       # asks the questionnaire first
+/advising-ai-sdlc-improvements ./assessment-2026-12-05.result.json ./context-profile.json # reuse saved answers
+/advising-ai-sdlc-improvements ./assessment-2026-12-05.result.json no-profile            # no context: smallest steps on the lowest items only
+```
+
+- It asks 13 questions at once: why you want AI in your lifecycle (strategic goal), which of the four Key Value Areas of Evidence-Based Management you most want to improve, which items you intend to move by the next assessment, and your team's situation (people, hours per week, next assessment date, items you do not want to raise, production users, CI/SaaS budget, limits on sending code to external AI, risk appetite, ongoing work, decisions that need someone outside the team). Any question can be answered "don't know"; answers are never guessed. You choose where the answers are stored; by default they are written neither to the repository nor to public Issues.
+- Each action is written as a hypothesis with a success measure decided up front (an expression over evidence keys), a guardrail with a stop condition, and who has to decide (the team, or a named role outside it). It never claims "this will reach level N".
+- Actions are ordered by a fixed rule — a cost-of-delay proxy (overlap with what you declared, plus whether the item sets the overall minimum) divided by size — so the same input gives the same order. Next time you pass the previous advice, and the outcome of each action is recorded against the new evidence. The grounding in Evidence-Based Management, and where the rule is a design choice rather than theory, is in [`references/theory.md`](skills/advising-ai-sdlc-improvements/references/theory.md) (Japanese).
+- `scripts/check_advice.py` computes the candidates and the order, and checks the advice mechanically (frozen hashes, no rescoring fields, no level claims, candidate items only, required hypothesis / success measure / guardrail / decider, order, assumptions backed by declared answers, outcomes of the previous actions) before it is shown to you.
+
 ## How scoring works
 
 - **Scale**: seven levels — −1 (resistant) / 0 (ad hoc) / 1 (exploring) / 2 (structured) / 3 (established) / 4 (integrated) / 5 (transformative). An item's score is the highest level reached by meeting the criteria consecutively from level 1.
@@ -122,8 +139,21 @@ What gets assessed is the files git tracks in your local checkout. If your check
 ├── tests/
 │   ├── template_test.sh          # regression tests for the evidence-collection template
 │   ├── verify_assessment_test.sh # regression tests for score aggregation, evidence checks and agreement
-│   └── consistency_test.sh       # cross-file consistency checks for versions and evidence keys
+│   ├── advising_test.sh          # regression tests for result freezing and advice constraint checks
+│   └── consistency_test.sh       # cross-file consistency checks for versions, evidence keys and skill references
 ├── skills/
+│   ├── advising-ai-sdlc-improvements/
+│   │   ├── SKILL.md              # improvement advice (steps and rules)
+│   │   ├── references/
+│   │   │   ├── questionnaire.md     # context profile questions and storage rules
+│   │   │   ├── advice-format.md     # advice.json format
+│   │   │   ├── theory.md            # grounding in Evidence-Based Management and its limits
+│   │   │   └── kva-map.json         # items mapped to EBM Key Value Areas (design choice)
+│   │   ├── scripts/
+│   │   │   └── check_advice.py      # candidate items, ordering and constraint checks for advice
+│   │   └── templates/
+│   │       ├── context-profile.template.json
+│   │       └── advice.template.md   # advice document template
 │   └── assessing-ai-sdlc-maturity/
 │       ├── SKILL.md              # the skill itself (steps)
 │       ├── criteria.md           # criteria sheet
@@ -133,7 +163,8 @@ What gets assessed is the files git tracks in your local checkout. If your check
 │       │   └── reassessment.md      # re-assessment, same-HEAD re-scoring, reproducibility, framework diff checks
 │       ├── scripts/
 │       │   ├── verify_assessment.py # score aggregation and evidence sanity checks
-│       │   └── score_agreement.py   # agreement (weighted kappa) between independent re-scorings
+│       │   ├── score_agreement.py   # agreement (weighted kappa) between independent re-scorings
+│       │   └── freeze_result.py     # freezes the scoring result for the advice skill
 │       └── templates/
 │           ├── collect-evidence.template.sh
 │           └── report.template.md   # report template

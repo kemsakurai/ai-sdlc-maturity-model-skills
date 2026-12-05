@@ -1,13 +1,21 @@
 {
   "name": "ai-sdlc-maturity",
-  "version": "0.3.4",
-  "description": "GitHub リポジトリの git 履歴・Issue・PR・Actions を証拠に、AI-SDLC 成熟度を固定の判定基準で採点するスキル",
+  "version": "0.3.5",
+  "description": "GitHub リポジトリの git 履歴・Issue・PR・Actions を証拠に、AI-SDLC 成熟度を固定の判定基準で採点し、チームの事情に合わせた改善を助言するスキル",
   "author": {
     "name": "kemsakurai",
     "url": "https://github.com/kemsakurai"
   },
   "repository": "https://github.com/kemsakurai/ai-sdlc-maturity-model-skills",
   "license": "MIT",
-  "keywords": ["ai-sdlc", "maturity-model", "assessment", "skills"],
-  "skills": ["./skills/assessing-ai-sdlc-maturity"]
+  "keywords": [
+    "ai-sdlc",
+    "maturity-model",
+    "assessment",
+    "skills"
+  ],
+  "skills": [
+    "./skills/assessing-ai-sdlc-maturity",
+    "./skills/advising-ai-sdlc-improvements"
+  ]
 }

@@ -1,0 +1,27 @@
+{
+  "description": "判定基準シートの項目（A〜P）と、EBM の重要価値領域（KVA）の対応。設計上の対応づけで、EBM が定めたものではない。根拠と限界は references/theory.md を参照",
+  "kva": {
+    "CV": "現在の価値（Current Value）",
+    "UV": "未実現の価値（Unrealized Value）",
+    "T2M": "市場に出すまでの時間（Time-to-Market）",
+    "A2I": "イノベーションの能力（Ability to Innovate）"
+  },
+  "items": {
+    "A": ["A2I"],
+    "B": ["UV", "T2M"],
+    "C": ["A2I"],
+    "D": ["T2M"],
+    "E": ["A2I"],
+    "F": ["T2M"],
+    "G": ["A2I"],
+    "H": ["A2I"],
+    "I": ["T2M", "A2I"],
+    "J": ["A2I"],
+    "K": ["A2I"],
+    "L": ["T2M", "A2I"],
+    "M": ["UV"],
+    "N": ["T2M"],
+    "O": ["CV", "UV"],
+    "P": ["CV", "UV"]
+  }
+}
