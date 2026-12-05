@@ -35,8 +35,9 @@ argument-hint: "[対象リポジトリのパス] [再評価|reassess <親Issue�
   - スクリプトが無い → `references/collector-setup.md#初回スキャフォールド`
   - 既存収集器または既存 JSON を使う → `references/collector-setup.md#既存収集器の互換性検査と救済`（**旧版 JSON の `header.criteria_version` / `header.skill_version` は書き換えず保持し、採点基準と収集器の版をレポートで分けて明記する**）
   - 書き込みなしモード／外部 clone → `references/collector-setup.md#書き込みなしモードと外部リポジトリ取得`
-- **実行と匿名化**：Public リポジトリまたは公開投稿予定時は `--anonymize-authors` を付けて実行する。Private リポジトリでも個人名掲載の可否をユーザーに確認する。
-- **ヘッダー確認（必須）**：`collection_errors` が空でも、`header.evaluated_ref`・`header.last_commit_date`・`header.single_author`・`header.repository_input` を必ず確認する。改名・取得失敗・`gh` 不可・休眠・単独メンテナ別名に該当する場合は `references/collector-setup.md#ヘッダー確認と例外対応` と `references/evidence-keys.md`（出力形式・未取得・補完クエリ）に従って対処する。
+- **実行と匿名化**：常に `bash <スクリプトのパス> <対象> --scoring-model <採点に使うモデルの版>` の形で起動する（`./` での直接起動や `chmod +x` に頼らない）。Public リポジトリまたは公開投稿予定時は `--anonymize-authors` を付ける。Private リポジトリでも個人名掲載の可否をユーザーに確認する。
+- **プリフライト**：終了コード 3 は必要なコマンド（git 2.22 以上・jq）の不足で、何も収集していない。標準エラーの導入コマンド（Windows は `winget`）をユーザーに示して導入を待ち、推測で証拠を埋めない。Windows 固有の注意は `references/collector-setup.md#Windows`。
+- **ヘッダー確認（必須）**：`collection_errors` が空でも、`header.evaluated_ref`・`header.last_commit_date`・`header.single_author`・`header.repository_input`・`header.scoring_model` を必ず確認する。改名・取得失敗・`gh` 不可・休眠・単独メンテナ別名に該当する場合は `references/collector-setup.md#ヘッダー確認と例外対応` と `references/evidence-keys.md`（出力形式・未取得・補完クエリ）に従って対処する。
 - **完了条件**：`evidence.json` が生成され、`header.evaluated_ref` が評価対象コミットと一致し、ヘッダー確認および `collection_errors` への対処方針（再取得・補完・保留）が確定している。
 
 ### 3. 採点
@@ -54,11 +55,11 @@ argument-hint: "[対象リポジトリのパス] [再評価|reassess <親Issue�
 
 ### 4. 集計と検算
 
-`scripts/verify-assessment.sh --scores <scores.json> --evidence <evidence.json>` を実行し、集計値と証拠 JSON の整合性を検算する。
+`python3 scripts/verify_assessment.py --scores <scores.json> --evidence <evidence.json>` を実行し、集計値と証拠 JSON の整合性を検算する（Windows で `python3` が無ければ `py -3` か `python`。Python 3.8 以上・標準ライブラリのみ）。
 
-- 軸スコアは配下項目の最小値（中央値を括弧併記）、全体は「全項目の中央値・平均」と「階層準拠（全項目の最小値と決定項目名）」を併記する。N/A 項目は集計から除いて結論に併記し、最小値決定項目や全項目のうち外部運用 `申告あり` の一覧も結論に併記する。
-- **保留項目の扱い**：現行の `verify-assessment.sh` は `--scores` に整数 `−1〜5` と `"N/A"` の全 16 項目を必須とするため、保留項目があるときは `0` や `"N/A"` へ変換せず `--evidence <evidence.json>` のみで証拠検査を実行する。スコア集計は確定済み項目のみで算出し、保留項目は未確定項目として結論と評価の限界に明記する。
-- **完了条件**：(a) `verify-assessment.sh`（通常時は `--scores`＋`--evidence`、保留項目があるときは `--evidence` のみ）が終了コード 0 で完了し、(b) `evidence_checks` で検出された全指摘（未取得・上限到達・件数矛盾）について再取得・上限到達キーの下限扱い・所見および評価の限界への記載を完了している。
+- 軸スコアは配下項目の最小値（中央値を括弧併記）、全体は「全項目の中央値」と「階層準拠（全項目の最小値と決定項目名）」を併記する。スコアは順序尺度（−1〜5）なので**平均は出さない**（項目間の間隔が等しい保証が無く、平均は意味を持たない）。N/A 項目は集計から除いて結論に併記し、最小値決定項目や全項目のうち外部運用 `申告あり` の一覧も結論に併記する。
+- **保留項目の扱い**：`verify_assessment.py` は `--scores` に整数 `−1〜5` と `"N/A"` の全 16 項目を必須とするため、保留項目があるときは `0` や `"N/A"` へ変換せず `--evidence <evidence.json>` のみで証拠検査を実行する。スコア集計は確定済み項目のみで算出し、保留項目は未確定項目として結論と評価の限界に明記する。
+- **完了条件**：(a) `verify_assessment.py`（通常時は `--scores`＋`--evidence`、保留項目があるときは `--evidence` のみ）が終了コード 0 で完了し、(b) `evidence_checks` で検出された全指摘（未取得・上限到達・件数矛盾）について再取得・上限到達キーの下限扱い・所見および評価の限界への記載を完了している。
 
 ### 5. 出力
 
@@ -74,8 +75,9 @@ argument-hint: "[対象リポジトリのパス] [再評価|reassess <親Issue�
 - **ベースライン（親 Issue）**：スコア表・根拠数値・次回再評価日・評価の限界と、証拠 JSON（リポジトリ内には保存せず親 Issue コメントのコードブロックのみ）を記録する。
 - **ベースライン（ファイル）**：証拠 JSON を `assessment-<評価日>.json`、レポートを `assessment-<評価日>.md` としてユーザー指定場所（書き込みなしモードは対象リポジトリ外）へ保存する。
 - **推奨アクション**：1 件ずつ Issue にする（起票しない運用ではレポートに記載）。背景の証拠・作業内容・受け入れ基準・昇格見込みを含め、**受け入れ基準は証拠キーで書く**（例：`c.adr_duplicates == []`、`f.smoke_steps >= 3 かつ f.deploy_runs.<workflow>.success > 0`）。
-- **再評価・校正**：`references/reassessment.md` の手順に従う。
-- **完了条件**：ユーザー承認済みの記録先へベースライン（または再評価・校正差分）と推奨アクションが記録されている。
+- **体裁作りの防止**：レベル 3 以上へ上げる推奨アクションの受け入れ基準には、ファイルや設定の存在を示すキーだけでなく、**集計期間内の運用実績の閾値**（実行回数・成功件数・窓内の件数など `_window` や `runs` のキー）を必ず 1 つ以上入れる。存在キーだけを満たした状態は、再評価でもレベル 2 止まりとして扱う。
+- **再評価・同一 HEAD の再採点・再現性測定**：`references/reassessment.md` の手順に従う。
+- **完了条件**：ユーザー承認済みの記録先へベースライン（または再評価・再採点の差分）と推奨アクションが記録されている。
 
 ---
 

@@ -1,0 +1,7 @@
+# Windows で core.autocrlf=true のまま clone しても、bash が $'\r': command not found で止まらないよう、
+# スクリプトとスキルの本文は常に LF で取り出す。
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.yml text eol=lf

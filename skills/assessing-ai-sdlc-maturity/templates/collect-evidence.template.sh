@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 証拠収集スクリプト（読み取り専用、criteria.md 0.3.3 準拠）
+# 証拠収集スクリプト（読み取り専用、criteria.md 0.3.4 準拠）
 # このファイルは assessing-ai-sdlc-maturity スキルによりプロジェクト固有に生成されました。
 # https://github.com/kemsakurai/ai-sdlc-maturity-model-skills
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 kemsakurai
 #
-# 使い方: collect-evidence.sh [対象リポジトリのパス] [--window-days N] [--anonymize-authors] [--framework-checked-at YYYY-MM-DD]
+# 使い方: bash collect-evidence.sh [対象リポジトリのパス] [--window-days N] [--anonymize-authors]
+#                                  [--framework-checked-at YYYY-MM-DD] [--scoring-model <モデルの版>]
 #   --anonymize-authors     コミット著者名と PR 作成者のログイン名を author-1, author-2, … に置き換える。
 #                           証拠 JSON を公開の Issue などに投稿するときに使う。
 #   --framework-checked-at  上流フレームワーク（DEFRA / Gigacore）との差分を最後に確認した日。header.framework_checked_at に入る。
-# 必要なコマンド: git (2.22 以上), gh (認証済み), jq
+#   --scoring-model         この証拠 JSON を採点するモデルの版（例: claude-opus-5-5）。header.scoring_model に入る。
+# 必要なコマンド: bash, git (2.22 以上), jq, gh (認証済み。無くても動くが GitHub 由来のキーは null になる)
+#   起動時に検査し（プリフライト）、git・jq が無ければ導入コマンドを示して終了コード 3 で止まる。結果は header.preflight に入る。
+#   Windows では Git for Windows の Git Bash で動かす（jq は同梱されないので winget install --id jqlang.jq -e で入れる）。
 # 環境変数: GH_RETRY_MAX（gh の最大試行回数、既定 3）、GH_RETRY_SLEEP（再試行の基本間隔の秒数、既定 3）
+# 実行は常に `bash <このファイルのパス>` で行う（実行権限・改行コードの扱いが OS で違うため、./ で直接起動しない）。
 #
 # ファイルの有無と中身は、git で追跡されているファイルだけを見る（未追跡のファイルは数えない）。
 # 評価したブランチ・コミットと、既定ブランチからの遅れは header.evaluated_ref に入る。
@@ -27,15 +32,16 @@ set -u
 # （git の既定は core.quotePath=true で、そのままだと ls-files / grep の出力とパスの照合が一致しない）
 git() { command git -c core.quotePath=false "$@"; }
 
-CRITERIA_VERSION="0.3.3"
-SKILL_VERSION="0.3.3"
+CRITERIA_VERSION="0.3.4"
+SKILL_VERSION="0.3.4"
 # このスクリプト自身とテンプレートは、設定ファイルの grep の対象から外す（自分の本文にある検索語に一致しないように）
-SELF_NAME="$(basename "$0")"
+SELF_NAME="${0##*/}"
 TEMPLATE_NAME="collect-evidence.template.sh"
 WINDOW_DAYS=90
 TARGET_PATH="."
 ANONYMIZE_AUTHORS=0
 FRAMEWORK_CHECKED_AT=""
+SCORING_MODEL=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -51,12 +57,84 @@ while [ $# -gt 0 ]; do
       FRAMEWORK_CHECKED_AT="$2"
       shift 2
       ;;
+    --scoring-model)
+      SCORING_MODEL="$2"
+      shift 2
+      ;;
     *)
       TARGET_PATH="$1"
       shift
       ;;
   esac
 done
+
+# ---------------------------------------------------------------------------
+# プリフライト：必要なコマンドがそろっているかを、何かを実行する前に確かめる
+# 外部コマンドに頼らず bash の組み込みだけで判定する（PATH にほとんど何も無い環境でも診断を出して止まれるように）。
+# ---------------------------------------------------------------------------
+IS_WINDOWS=0
+case "${OSTYPE:-}" in
+  msys*|cygwin*|win32*)
+    IS_WINDOWS=1
+    # Git Bash（MSYS）は / で始まる引数を C:/Program Files/Git/... に書き換えることがあるので止める
+    export MSYS_NO_PATHCONV=1
+    ;;
+esac
+
+# install_hint <コマンド> : 導入コマンドの例
+install_hint() {
+  if [ "$IS_WINDOWS" = "1" ]; then
+    case "$1" in
+      git) echo "winget install --id Git.Git -e" ;;
+      jq) echo "winget install --id jqlang.jq -e" ;;
+      gh) echo "winget install --id GitHub.cli -e （導入後に gh auth login）" ;;
+    esac
+  else
+    case "$1" in
+      git) echo "brew install git / sudo apt-get install git" ;;
+      jq) echo "brew install jq / sudo apt-get install jq" ;;
+      gh) echo "brew install gh / https://github.com/cli/cli#installation （導入後に gh auth login）" ;;
+    esac
+  fi
+}
+
+PREFLIGHT_GIT_VERSION=""
+PREFLIGHT_JQ_VERSION=""
+PREFLIGHT_GH_FOUND=0
+PREFLIGHT_PROBLEMS=()
+if type -P git >/dev/null 2>&1; then  # git() 関数があるので command -v ではなく PATH だけを探す
+  _git_v="$(command git --version 2>/dev/null)"
+  if [[ "$_git_v" =~ ([0-9]+)\.([0-9]+)(\.[0-9]+)? ]]; then
+    PREFLIGHT_GIT_VERSION="${BASH_REMATCH[0]}"
+    if [ "${BASH_REMATCH[1]}" -lt 2 ] || { [ "${BASH_REMATCH[1]}" -eq 2 ] && [ "${BASH_REMATCH[2]}" -lt 22 ]; }; then
+      PREFLIGHT_PROBLEMS+=("git ${PREFLIGHT_GIT_VERSION} は古すぎます（2.22 以上が必要）。更新: $(install_hint git)")
+    fi
+  fi
+else
+  PREFLIGHT_PROBLEMS+=("git が見つかりません。導入: $(install_hint git)")
+fi
+if type -P jq >/dev/null 2>&1; then
+  PREFLIGHT_JQ_VERSION="$(jq --version 2>/dev/null)"
+  PREFLIGHT_JQ_VERSION="${PREFLIGHT_JQ_VERSION#jq-}"
+else
+  PREFLIGHT_PROBLEMS+=("jq が見つかりません。導入: $(install_hint jq)")
+fi
+type -P gh >/dev/null 2>&1 && PREFLIGHT_GH_FOUND=1
+
+if [ "${#PREFLIGHT_PROBLEMS[@]}" -gt 0 ]; then
+  {
+    echo "エラー: 証拠を集める前のプリフライト検査で、必要なコマンドが足りませんでした（何も収集していません）。"
+    printf '  - %s\n' "${PREFLIGHT_PROBLEMS[@]}"
+    [ "$PREFLIGHT_GH_FOUND" = "1" ] || echo "  - （任意）gh も見つかりません。無いと GitHub 由来のキーは null になります。導入: $(install_hint gh)"
+    if [ "$IS_WINDOWS" = "1" ]; then
+      echo "  導入後は Git Bash を開き直してから、bash <このスクリプトのパス> で再実行してください。"
+    fi
+  } >&2
+  exit 3
+fi
+if [ "$PREFLIGHT_GH_FOUND" = "0" ]; then
+  echo "警告: gh が見つかりません。GitHub 由来のキーは null（未取得）になります。導入: $(install_hint gh)" >&2
+fi
 
 if [ -n "$FRAMEWORK_CHECKED_AT" ] && ! printf '%s' "$FRAMEWORK_CHECKED_AT" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
   echo "エラー: --framework-checked-at は YYYY-MM-DD で指定してください" >&2; exit 1
@@ -941,6 +1019,14 @@ jq -n \
   --argjson single_author_basis "$SINGLE_AUTHOR_BASIS" \
   --argjson authors_anonymized "$(json_bool "$ANONYMIZE_AUTHORS")" \
   --argjson gh_available "$(json_bool "$GH_AVAILABLE")" \
+  --arg gh_unavailable_reason "$GH_UNAVAILABLE_REASON" \
+  --arg scoring_model "$SCORING_MODEL" \
+  --arg pf_platform "${OSTYPE:-}" \
+  --argjson pf_windows "$(json_bool "$IS_WINDOWS")" \
+  --arg pf_bash "${BASH_VERSION:-}" \
+  --arg pf_git "$PREFLIGHT_GIT_VERSION" \
+  --arg pf_jq "$PREFLIGHT_JQ_VERSION" \
+  --argjson pf_gh_found "$(json_bool "$PREFLIGHT_GH_FOUND")" \
   --argjson config "$CONFIG_JSON" \
   --argjson evidence "$EVIDENCE_JSON" \
   'def nz: if . == "" then null else . end;
@@ -962,6 +1048,16 @@ jq -n \
       criteria_version: $criteria_version,
       skill_version: $skill_version,
       framework_checked_at: ($framework_checked_at | nz),
+      scoring_model: ($scoring_model | nz),
+      preflight: {
+        platform: ($pf_platform | nz),
+        windows: $pf_windows,
+        bash_version: ($pf_bash | nz),
+        git_version: ($pf_git | nz),
+        jq_version: ($pf_jq | nz),
+        gh_found: $pf_gh_found,
+        gh_unavailable_reason: ($gh_unavailable_reason | nz)
+      },
       window: {start: $window_start, end: $window_end, days: $window_days},
       last_commit_date: $last_commit_date,
       authors_top5: $authors_top5,

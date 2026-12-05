@@ -494,5 +494,37 @@ check "部分失敗: l.pr_authors_window は保持される" "$OUT" '(.evidence[
 check "部分失敗: 欠けた統計キーは 0 ではなく null と error" "$OUT" '.evidence["l.pr_review_stats_window"].value == null and (.evidence["l.pr_review_stats_window"].error | test("502")) and .evidence["l.ai_pr_stats_window"].value == null and (.evidence["l.ai_pr_stats_window"].error | test("502"))'
 check "部分失敗: collection_errors は欠けた 2 キーだけ" "$OUT" '(.header.collection_errors | sort) == ["l.ai_pr_stats_window", "l.pr_review_stats_window"]'
 
+# --- プリフライトと採点モデルの記録 --------------------------------------------
+reset_gh
+OUT="$WORK/preflight-ok.json"
+FAKE_GH_MODE=ok bash "$WORK/default.sh" "$REPO" --scoring-model test-model-1 > "$OUT" 2>/dev/null
+check "プリフライト: header.preflight に git・jq の版と gh の有無が入る" "$OUT" '.header.preflight.git_version != null and .header.preflight.jq_version != null and .header.preflight.gh_found == true and .header.preflight.bash_version != null and (.header.preflight.windows | type) == "boolean"'
+check "プリフライト: gh が使えるときは理由が null" "$OUT" '.header.preflight.gh_unavailable_reason == null'
+check "採点モデル: header.scoring_model に入る" "$OUT" '.header.scoring_model == "test-model-1"'
+OUT="$WORK/gh-unauth.json"
+check "プリフライト: gh が使えない理由が header に残る" "$OUT" '.header.preflight.gh_unavailable_reason | test("auth login")'
+check "採点モデル: 指定しなければ null" "$OUT" '.header.scoring_model == null'
+
+# 必要なコマンドが無い環境: 何も収集せず、導入コマンドを示して終了コード 3 で止まる
+# PATH を空のディレクトリにすると git も jq も見つからない。bash は絶対パス（$BASH）で起動する
+mkdir -p "$WORK/emptybin" "$WORK/onlygit"
+REAL_GIT="$(command -v git)"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$REAL_GIT" > "$WORK/onlygit/git"
+chmod +x "$WORK/onlygit/git"
+case "${OSTYPE:-}" in msys*|cygwin*|win32*) HINT_RE='winget install --id jqlang\.jq' ;; *) HINT_RE='brew install jq' ;; esac
+
+PATH="$WORK/emptybin" "$BASH" "$WORK/default.sh" "$REPO" > "$WORK/pf-none.out" 2> "$WORK/pf-none.err"
+RC=$?
+if [ "$RC" = "3" ]; then pass "プリフライト（git・jq なし）: 終了コード 3"; else fail "プリフライト（git・jq なし）: 終了コード 3（$RC）"; fi
+if [ ! -s "$WORK/pf-none.out" ]; then pass "プリフライト（git・jq なし）: 標準出力に何も出さない"; else fail "プリフライト（git・jq なし）: 標準出力に何も出さない"; fi
+if grep -q 'git が見つかりません' "$WORK/pf-none.err" && grep -q 'jq が見つかりません' "$WORK/pf-none.err"; then pass "プリフライト（git・jq なし）: 両方を診断する"; else fail "プリフライト（git・jq なし）: 両方を診断する"; sed 's/^/     /' "$WORK/pf-none.err"; fi
+if grep -q 'command not found' "$WORK/pf-none.err"; then fail "プリフライト（git・jq なし）: 診断の前に外部コマンドを呼ばない"; sed 's/^/     /' "$WORK/pf-none.err"; else pass "プリフライト（git・jq なし）: 診断の前に外部コマンドを呼ばない"; fi
+
+PATH="$WORK/onlygit" "$BASH" "$WORK/default.sh" "$REPO" > "$WORK/pf-nojq.out" 2> "$WORK/pf-nojq.err"
+RC=$?
+if [ "$RC" = "3" ]; then pass "プリフライト（jq なし）: 終了コード 3"; else fail "プリフライト（jq なし）: 終了コード 3（$RC）"; fi
+if grep -q 'jq が見つかりません' "$WORK/pf-nojq.err" && ! grep -q 'git が見つかりません' "$WORK/pf-nojq.err"; then pass "プリフライト（jq なし）: jq だけを診断する"; else fail "プリフライト（jq なし）: jq だけを診断する"; sed 's/^/     /' "$WORK/pf-nojq.err"; fi
+if grep -qE "$HINT_RE" "$WORK/pf-nojq.err"; then pass "プリフライト（jq なし）: OS に合った導入コマンドを示す"; else fail "プリフライト（jq なし）: OS に合った導入コマンドを示す（$HINT_RE）"; sed 's/^/     /' "$WORK/pf-nojq.err"; fi
+
 if [ "$FAILED" -ne 0 ]; then echo "テストに失敗しました"; exit 1; fi
 echo "すべてのテストに合格しました"
