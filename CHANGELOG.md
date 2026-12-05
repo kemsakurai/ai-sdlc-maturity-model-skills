@@ -14,6 +14,7 @@ Windows で動かせるようにし、採点の揺れを測って扱えるよう
 - `references/reassessment.md`：再現性測定の手順（独立の新しいコンテキストで 3 回以上採点し、一致度と不安定項目を親 Issue に記録する）を加えた。
 - `references/collector-setup.md`：`## Windows` 節（Git Bash・jq の導入・CRLF・MSYS のパス書き換え・Python の起動コマンド）と、初回スキャフォールドで `.gitattributes` に `<パス> text eol=lf` を加える提案の手順を加えた。
 - `.gitattributes`：スクリプトとスキル本文を LF で取り出すようにした。
+- `collect-evidence.template.sh`：Windows を検出したら `MSYS_NO_PATHCONV=1` を設定し、`jq` を `jq -b` に差し替える（ネイティブの `jq.exe` が CRLF を出して値の末尾に `\r` が付くのを防ぐ）。
 - CI：`windows-latest`（Git Bash、`core.autocrlf=true`）で全テストを実行するジョブと、必要なコマンドが無い環境でプリフライトが正しく止まることのテストを加えた。
 
 ### 変更

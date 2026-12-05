@@ -7,6 +7,10 @@
 # 必要なコマンド: bash, git (2.22 以上), jq
 set -u
 
+# Windows ネイティブの jq.exe は出力の改行を CRLF にするので、LF のまま出させる（-b は Windows のときだけ付ける）。
+# 子プロセス（偽の gh など）でも効くように export する
+case "${OSTYPE:-}" in msys*|cygwin*|win32*) jq() { command jq -b "$@"; }; export -f jq ;; esac
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TPL="$ROOT/skills/assessing-ai-sdlc-maturity/templates/collect-evidence.template.sh"
 WORK="$(mktemp -d)"

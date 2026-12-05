@@ -78,6 +78,9 @@ case "${OSTYPE:-}" in
     IS_WINDOWS=1
     # Git Bash（MSYS）は / で始まる引数を C:/Program Files/Git/... に書き換えることがあるので止める
     export MSYS_NO_PATHCONV=1
+    # Windows ネイティブの jq.exe は出力の改行を CRLF にするため、値の末尾に \r が付いて比較や JSON の組み立てが壊れる。
+    # --binary（-b）で LF のまま出させる（-b は jq 1.6 の Linux 版などには無いので、Windows のときだけ付ける）
+    jq() { command jq -b "$@"; }
     ;;
 esac
 
@@ -115,6 +118,7 @@ else
 fi
 if type -P jq >/dev/null 2>&1; then
   PREFLIGHT_JQ_VERSION="$(jq --version 2>/dev/null)"
+  PREFLIGHT_JQ_VERSION="${PREFLIGHT_JQ_VERSION%$'\r'}"
   PREFLIGHT_JQ_VERSION="${PREFLIGHT_JQ_VERSION#jq-}"
 else
   PREFLIGHT_PROBLEMS+=("jq が見つかりません。導入: $(install_hint jq)")

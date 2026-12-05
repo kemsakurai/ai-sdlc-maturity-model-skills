@@ -55,6 +55,7 @@ Windows では Git for Windows に付く Git Bash で動かす（PowerShell・�
 
 - **プリフライト**：収集スクリプトは最初に git（2.22 以上）・jq・gh の有無を検査し、結果を `header.preflight` に記録する。git・jq が無ければ何も収集せず、導入コマンドを示して終了コード 3 で止まる。Git Bash には grep・sed・awk・curl は同梱されるが **jq は同梱されない** ので、`winget install --id jqlang.jq -e` で入れて Git Bash を開き直す。gh が無いときは止まらず、GitHub 由来のキーを `null`（未取得）にして続ける（`winget install --id GitHub.cli -e` のあと `gh auth login`）。
 - **改行コード**：`$'\r': command not found` や `syntax error near unexpected token $'\r'` で止まったら、スクリプトが CRLF になっている。`sed -i 's/\r$//' <パス>` で直し、再発を防ぐには初回スキャフォールドの手順 6（`.gitattributes`）を行う。
+- **jq の改行**：Windows ネイティブの `jq.exe` は `-r` の出力の改行を CRLF にし、値の末尾に `\r` が付く。収集スクリプトは Windows を検出すると `jq` を `jq -b`（`--binary`）に差し替える。エージェントが手で jq を使うときも `-b` を付ける。
 - **パスの書き換え**：Git Bash（MSYS）は `/` で始まる引数を `C:/Program Files/Git/...` に書き換えることがある。収集スクリプトは Windows を検出すると `MSYS_NO_PATHCONV=1` を設定する。エージェントが補完クエリ（`gh api` 等）を手で打つときも、`/` で始まる引数を渡すなら `MSYS_NO_PATHCONV=1` を前に付ける。
 - **検算**：`scripts/verify_assessment.py` は Python 3.8 以上の標準ライブラリだけで動く。`python3` が無い、または Microsoft Store を開くだけのときは `py -3` か `python` で起動する（無ければ `winget install --id Python.Python.3.12 -e`）。
 

@@ -7,6 +7,10 @@
 # 必要なコマンド: bash, jq, Python 3.8 以上（python3 または python）
 set -u
 
+# Windows ネイティブの jq.exe は出力の改行を CRLF にするので、LF のまま出させる（-b は Windows のときだけ付ける）。
+# 子プロセス（偽の gh など）でも効くように export する
+case "${OSTYPE:-}" in msys*|cygwin*|win32*) jq() { command jq -b "$@"; }; export -f jq ;; esac
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPTS="$ROOT/skills/assessing-ai-sdlc-maturity/scripts"
 WORK="$(mktemp -d)"
