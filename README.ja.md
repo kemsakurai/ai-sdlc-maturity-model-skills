@@ -27,15 +27,16 @@ GitHub リポジトリの git 履歴・ファイル・Issue・PR・GitHub Action
 ## 必要なもの
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code)（`SKILL.md` 形式のスキルを読めるエージェント）
-- `git`、`jq`、`curl`
+- `bash`、`git`（2.22 以上）、`jq`、`curl`。Windows では [Git for Windows](https://gitforwindows.org/) に付く Git Bash を使う。Git Bash には `jq` が **同梱されない** ので `winget install --id jqlang.jq -e` で入れる。収集スクリプトは起動時にこれらを検査し、足りなければ導入コマンドを示して終了コード 3 で止まる
+- Python 3.8 以上（標準ライブラリのみ）。スコア集計と再採点の一致度の計算に使う（`python3`、Windows では `py -3` / `python`）
 - [GitHub CLI](https://cli.github.com/)（`gh`）。対象リポジトリを読める権限で `gh auth login` を済ませておく。`gh` が入っていないクラウド環境（Claude Code on the web 等）では、[公式のリリース](https://github.com/cli/cli/releases) からバイナリを取得し、環境変数 `GH_TOKEN` で認証する。証拠の収集は GraphQL API が使えない環境でも REST API で動く
 - 対象リポジトリが GitHub にあること
 
 ## インストール
 
-### ユーザースキルとして入れる（推奨）
+### ユーザースキルとして入れる（macOS / Linux で推奨）
 
-すべてのプロジェクトから `/assessing-ai-sdlc-maturity` で呼び出せるようになります。
+すべてのプロジェクトから `/assessing-ai-sdlc-maturity` で呼び出せるようになります。Windows では次のプラグインとして入れる方法を使ってください。Windows で symlink を作るには開発者モードか管理者権限が要り、Git Bash の `ln -s` は既定では symlink を作らずにディレクトリをコピーします。
 
 ```sh
 git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git ~/ai-sdlc-maturity-model-skills
@@ -45,7 +46,7 @@ ln -s ~/ai-sdlc-maturity-model-skills/skills/assessing-ai-sdlc-maturity ~/.claud
 
 更新は clone したディレクトリで `git pull` するだけです。symlink を使わずに `skills/assessing-ai-sdlc-maturity` ディレクトリをコピーしてもかまいません。著作権・ライセンスの表示は `SKILL.md` の末尾と `criteria.md` の「出典とライセンス」節に入っているので、コピーするときはそれらを消さないでください。
 
-### Claude Code のプラグインとして入れる
+### Claude Code のプラグインとして入れる（Windows で推奨）
 
 ```text
 /plugin marketplace add kemsakurai/ai-sdlc-maturity-model-skills
@@ -112,12 +113,13 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 ```text
 .
 ├── .claude-plugin/            # Claude Code プラグイン / マーケットプレイスの定義
-├── .github/workflows/test.yml # CI（shellcheck と tests/ の実行）
+├── .gitattributes             # Windows で取り出してもスクリプトを LF に保つ
+├── .github/workflows/test.yml # CI（shellcheck と tests/ を Ubuntu・Windows で実行）
 ├── docs/
 │   └── example-report.md      # 出力例（架空のリポジトリ）
 ├── tests/
 │   ├── template_test.sh          # 証拠収集テンプレートの回帰テスト
-│   ├── verify_assessment_test.sh # スコア集計・証拠検査スクリプトの回帰テスト
+│   ├── verify_assessment_test.sh # スコア集計・証拠検査・一致度スクリプトの回帰テスト
 │   └── consistency_test.sh       # 版番号・証拠キーのファイル間の整合性チェック
 ├── skills/
 │   └── assessing-ai-sdlc-maturity/
@@ -126,9 +128,10 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 │       ├── references/
 │       │   ├── collector-setup.md   # 収集器の探索・初回生成・互換性・書き込みなしモード
 │       │   ├── evidence-keys.md     # 証拠キーの仕様・補完クエリ
-│       │   └── reassessment.md      # 再評価・校正・フレームワーク差分確認
+│       │   └── reassessment.md      # 再評価・同一 HEAD の再採点・再現性測定・フレームワーク差分確認
 │       ├── scripts/
-│       │   └── verify-assessment.sh # スコア集計・検算・証拠 JSON 検査
+│       │   ├── verify_assessment.py # スコア集計・検算・証拠 JSON 検査
+│       │   └── score_agreement.py   # 独立した再採点どうしの一致度（重み付き κ）
 │       └── templates/
 │           ├── collect-evidence.template.sh
 │           └── report.template.md   # レポートの雛形

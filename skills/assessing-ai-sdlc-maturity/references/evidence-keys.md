@@ -22,9 +22,19 @@
       "uncommitted_changes": false
     },
     "assessed_at": "YYYY-MM-DD",
-    "criteria_version": "0.3.3",
-    "skill_version": "0.3.3",
+    "criteria_version": "0.3.4",
+    "skill_version": "0.3.4",
     "framework_checked_at": null,
+    "scoring_model": "claude-opus-5-5",
+    "preflight": {
+      "platform": "linux-gnu",
+      "windows": false,
+      "bash_version": "5.2.21(1)-release",
+      "git_version": "2.45.1",
+      "jq_version": "1.7.1",
+      "gh_found": true,
+      "gh_unavailable_reason": null
+    },
     "window": {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "days": 90},
     "last_commit_date": "YYYY-MM-DD",
     "authors_top5": [{"author": "…", "count": 0}],
@@ -49,6 +59,8 @@
 - `note`：`gh` の失敗以外の理由で値が 0 や `null` になったときの理由（例：集計期間にコミットが無い、設定ファイルの JSON が壊れている）。無いときはキーごと出さない
 - `evaluated_ref`：評価したブランチとコミット。`default_branch` は `origin/HEAD`（無ければ `origin/main`・`origin/master`）から決め、分からなければ `null`。`behind_default` は HEAD が `origin/<既定ブランチ>` より何コミット遅れているか（最後の fetch の時点）。`last_fetch_at` は最後に fetch した日時。`uncommitted_changes` は追跡されているファイルに未コミットの変更があるか。遅れ・既定ブランチ以外・未コミットの変更があると、標準エラーに警告が出る
 - `framework_checked_at`：上流フレームワーク（DEFRA / Gigacore）との差分を最後に確認した日。`--framework-checked-at YYYY-MM-DD` で渡す。渡さなければ `null`（未確認）
+- `scoring_model`：この証拠 JSON を採点するモデルの版。`--scoring-model <版>` で渡す。渡さなければ `null`。再評価や再現性測定で、モデルの違いによる揺れを切り分けるのに使う
+- `preflight`：起動時の環境検査の結果。`platform` は bash の `OSTYPE`（Git Bash なら `msys`）、`windows` は Windows（Git Bash・Cygwin）で動いたなら `true`。`git_version`・`jq_version` は検出した版、`gh_found` は gh が PATH にあったか、`gh_unavailable_reason` は gh を使えなかった理由（使えたなら `null`）。git（2.22 以上）・jq が無いときは JSON を出さず、導入コマンドを標準エラーに出して終了コード 3 で止まる
 - `last_commit_date`：最後のコミットの日付。集計期間の開始日より前なら、`_window` のキーは休眠中のため 0 や `null` になる
 - `single_author`：単独メンテナなら `true`。bot を除いたコミット著者（`.mailmap` で名寄せした後の名前）が 1 名以下か、集計期間にマージされた PR の作成者（bot を除く）が 1 名なら `true`。`criteria.md` の N/A 注記を当てるかどうかの判断に使う
 - `single_author_basis`：`single_author` が `true` になった根拠。`"commit_authors"`（コミット著者）、`"pr_authors"`（PR の作成者）、`false` のときは `null`

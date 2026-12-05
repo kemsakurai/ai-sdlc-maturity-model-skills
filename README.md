@@ -29,15 +29,16 @@ For what a report looks like, see the [example report](docs/example-report.md), 
 ## Requirements
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) (or any agent that can read `SKILL.md`-format skills)
-- `git`, `jq`, `curl`
+- `bash`, `git` (2.22 or later), `jq`, `curl`. On Windows, use the Git Bash that comes with [Git for Windows](https://gitforwindows.org/); it does **not** include `jq`, so install it with `winget install --id jqlang.jq -e`. The collector checks these tools before it starts and, if any is missing, stops with exit code 3 and prints the install command.
+- Python 3.8 or later (standard library only), for score aggregation and agreement checks (`python3`, or `py -3` / `python` on Windows)
 - [GitHub CLI](https://cli.github.com/) (`gh`), authenticated with `gh auth login` using an account that can read the target repository. In cloud environments without `gh` (such as Claude Code on the web), download a binary from the [official releases](https://github.com/cli/cli/releases) and authenticate with the `GH_TOKEN` environment variable. Evidence collection also works without the GraphQL API, using the REST API.
 - The target repository must be on GitHub
 
 ## Installation
 
-### As a user skill (recommended)
+### As a user skill (recommended on macOS / Linux)
 
-This makes `/assessing-ai-sdlc-maturity` available from every project.
+This makes `/assessing-ai-sdlc-maturity` available from every project. On Windows, use the plugin below instead: creating symlinks on Windows needs Developer Mode or administrator rights, and `ln -s` in Git Bash silently copies the directory unless configured otherwise.
 
 ```sh
 git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git ~/ai-sdlc-maturity-model-skills
@@ -47,7 +48,7 @@ ln -s ~/ai-sdlc-maturity-model-skills/skills/assessing-ai-sdlc-maturity ~/.claud
 
 To update, run `git pull` in the cloned directory. You may also copy the `skills/assessing-ai-sdlc-maturity` directory instead of using a symlink. The copyright and license notices are at the end of `SKILL.md` and in the "出典とライセンス" (sources and licenses) section of `criteria.md`; do not remove them when copying.
 
-### As a Claude Code plugin
+### As a Claude Code plugin (recommended on Windows)
 
 ```text
 /plugin marketplace add kemsakurai/ai-sdlc-maturity-model-skills
@@ -114,12 +115,13 @@ What gets assessed is the files git tracks in your local checkout. If your check
 ```text
 .
 ├── .claude-plugin/            # Claude Code plugin / marketplace definitions
-├── .github/workflows/test.yml # CI (shellcheck and running tests/)
+├── .gitattributes             # keeps scripts LF on Windows checkouts
+├── .github/workflows/test.yml # CI (shellcheck and tests/ on Ubuntu and Windows)
 ├── docs/
 │   └── example-report.md      # example output (fictional repository)
 ├── tests/
 │   ├── template_test.sh          # regression tests for the evidence-collection template
-│   ├── verify_assessment_test.sh # regression tests for score aggregation and evidence checks
+│   ├── verify_assessment_test.sh # regression tests for score aggregation, evidence checks and agreement
 │   └── consistency_test.sh       # cross-file consistency checks for versions and evidence keys
 ├── skills/
 │   └── assessing-ai-sdlc-maturity/
@@ -128,9 +130,10 @@ What gets assessed is the files git tracks in your local checkout. If your check
 │       ├── references/
 │       │   ├── collector-setup.md   # collector discovery, scaffolding, compatibility, no-write mode
 │       │   ├── evidence-keys.md     # evidence key reference and fallback queries
-│       │   └── reassessment.md      # re-assessment, calibration, and framework diff checks
+│       │   └── reassessment.md      # re-assessment, same-HEAD re-scoring, reproducibility, framework diff checks
 │       ├── scripts/
-│       │   └── verify-assessment.sh # score aggregation and evidence sanity checks
+│       │   ├── verify_assessment.py # score aggregation and evidence sanity checks
+│       │   └── score_agreement.py   # agreement (weighted kappa) between independent re-scorings
 │       └── templates/
 │           ├── collect-evidence.template.sh
 │           └── report.template.md   # report template

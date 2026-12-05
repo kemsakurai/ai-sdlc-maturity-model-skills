@@ -2,6 +2,29 @@
 
 このプロジェクトは [Semantic Versioning](https://semver.org/lang/ja/) に従います。スキル本体と判定基準シートは 1 つの版番号を共有します。`criteria.md` の判定基準を変えたときは、以前の採点と比較できなくなるので、少なくともマイナーバージョンを上げます。patch だけが違う版どうしの採点は比較できます。
 
+## [0.3.4] - 2026-12-05
+
+Windows で動かせるようにし、採点の揺れを測って扱えるようにしました（[kemsakurai/my-global-agent-config#146](https://github.com/kemsakurai/my-global-agent-config/issues/146)）。`criteria.md` の各レベルの基準文言は変えていないため patch バージョンとし、0.3.0〜0.3.3 の採点と比較できます。
+
+### 追加
+
+- `collect-evidence.template.sh`：起動時のプリフライト検査を加えた。git（2.22 以上）・jq が無ければ何も収集せず、OS に合った導入コマンド（Windows は `winget install --id jqlang.jq -e` 等）を示して終了コード 3 で止まる。gh が無いときは警告して続ける。検査結果は `header.preflight`（`platform`・`windows`・`bash_version`・`git_version`・`jq_version`・`gh_found`・`gh_unavailable_reason`）に記録する。
+- `collect-evidence.template.sh`：`--scoring-model <版>` を加え、採点するモデルの版を `header.scoring_model` に記録するようにした。
+- `scripts/score_agreement.py`：同じ証拠 JSON を独立に複数回採点した結果から、項目別の幅（`spread`）・完全一致率・±1 一致率・二次重み付き Cohen's κ を求める。正解スコアがあれば `--reference` で比べられる。
+- `references/reassessment.md`：再現性測定の手順（独立の新しいコンテキストで 3 回以上採点し、一致度と不安定項目を親 Issue に記録する）を加えた。
+- `references/collector-setup.md`：`## Windows` 節（Git Bash・jq の導入・CRLF・MSYS のパス書き換え・Python の起動コマンド）と、初回スキャフォールドで `.gitattributes` に `<パス> text eol=lf` を加える提案の手順を加えた。
+- `.gitattributes`：スクリプトとスキル本文を LF で取り出すようにした。
+- `collect-evidence.template.sh`：Windows を検出したら `jq` を `jq -b` に差し替える（ネイティブの `jq.exe` が CRLF を出して値の末尾に `\r` が付くのを防ぐ）。
+- CI：`windows-latest`（Git Bash、`core.autocrlf=true`）で全テストを実行するジョブと、必要なコマンドが無い環境でプリフライトが正しく止まることのテストを加えた。
+
+### 変更
+
+- 検算スクリプトを `scripts/verify-assessment.sh`（bash + jq + awk）から `scripts/verify_assessment.py`（Python 3.8 以上・標準ライブラリのみ）に移植した。引数と出力の形は同じで、BOM 付きの JSON も読める。`verify-assessment.sh` は削除した。
+- 集計から**平均を外した**（`verify_assessment.py` の出力の `overall.mean` / `overall.mean_formatted`、レポートの「全項目の中央値（平均）」）。スコアは順序尺度（−1〜5）で、平均は意味を持たないため。中央値と最小値（階層準拠）を正とする。
+- `SKILL.md`：収集スクリプトは常に `bash <パス>` で起動し、`chmod +x` に頼らないようにした。レベル 3 以上へ上げる推奨アクションの受け入れ基準に、集計期間内の運用実績の閾値を必ず 1 つ以上入れるようにした（存在キーだけの体裁作りを防ぐ）。
+- `references/reassessment.md`：再評価で、参照する証拠キーが変わっていない変動や再現性測定の幅以内の変動を「変化」と断定せず「揺れの範囲」として分けるようにした。従来の「校正」（同一 HEAD の 2 回目以降の採点）は較正ではないので「同一 HEAD の再採点」に改めた。
+- `templates/report.template.md`：「評価の対象」に「採点したモデル」行、「評価の限界」に「採点の再現性」を加えた。
+
 ## [0.3.3] - 2026-11-25
 
 `SKILL.md` の構造を整理し、重複の削減・分岐別リファレンスへの分割・各手順の完了条件の明文化を行いました。`criteria.md` の各レベルの基準文言は変えていないため patch バージョンとし、0.3.0〜0.3.2 の採点と比較できます。
