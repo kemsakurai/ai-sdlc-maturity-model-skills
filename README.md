@@ -30,8 +30,7 @@ For what a report looks like, see the [example report](docs/example-report.md), 
 ## Requirements
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) (or any agent that can read `SKILL.md`-format skills)
-- `bash`, `git` (2.22 or later), `jq`, `curl`. On Windows, use the Git Bash that comes with [Git for Windows](https://gitforwindows.org/); it does **not** include `jq`, so install it with `winget install --id jqlang.jq -e`. The collector checks these tools before it starts and, if any is missing, stops with exit code 3 and prints the install command.
-- Python 3.8 or later (standard library only), for score aggregation and agreement checks (`python3`, or `py -3` / `python` on Windows)
+- Python 3.8 or later (standard library only) and `git` (2.22 or later). Evidence collection, score aggregation and agreement checks all run on Python (`python3`, or `py -3` / `python` on Windows), so `bash` and `jq` are not needed and Windows works from PowerShell or the Command Prompt as is. The collector checks Python and `git` before it starts and, if either is missing or too old, stops with exit code 3 and prints the install command (`winget` on Windows).
 - [GitHub CLI](https://cli.github.com/) (`gh`), authenticated with `gh auth login` using an account that can read the target repository. In cloud environments without `gh` (such as Claude Code on the web), download a binary from the [official releases](https://github.com/cli/cli/releases) and authenticate with the `GH_TOKEN` environment variable. Evidence collection also works without the GraphQL API, using the REST API.
 - The target repository must be on GitHub
 
@@ -86,7 +85,7 @@ The keywords have Japanese equivalents: `再評価` for `reassess` and `書き�
 
 The first run goes as follows.
 
-1. It inspects the repository's layout (languages, how tests are written, pre-commit, task runner and CI, ADR location, label scheme and so on), and from the bundled template generates an evidence-collection script specific to that repository (default `scripts/ai-sdlc/collect-evidence.sh`). The destination is confirmed at run time. The generated path is recorded in one line in the agent instructions file (`AGENTS.md`, `CLAUDE.md` and so on; the README if there is none).
+1. It inspects the repository's layout (languages, how tests are written, pre-commit, task runner and CI, ADR location, label scheme and so on), and from the bundled template generates an evidence-collection script specific to that repository (default `scripts/ai-sdlc/collect_evidence.py`). The destination is confirmed at run time. The generated path is recorded in one line in the agent instructions file (`AGENTS.md`, `CLAUDE.md` and so on; the README if there is none).
 2. It runs the script to get the evidence JSON. The script is read-only and never touches `.env`. The default window is 90 days.
 3. It scores the repository against `criteria.md`.
 4. For items among G, H, M, N, O and P where no evidence was found on GitHub, it asks whether the process is run outside GitHub. Answers are recorded in the "external operation" column of the scoring table (`申告あり` = declared, `申告なし` = not declared) and do not change the score. On a re-assessment it shows your previous answers and asks whether anything changed.
@@ -137,7 +136,11 @@ At the end of an assessment, the scoring skill freezes its result into `assessme
 ├── docs/
 │   └── example-report.md      # example output (fictional repository)
 ├── tests/
-│   ├── template_test.sh          # regression tests for the evidence-collection template
+│   ├── collector_test.py         # regression tests for the evidence-collection template (Python)
+│   ├── collector_parity_test.py  # checks that the Python and frozen bash collectors produce the same evidence JSON
+│   ├── collector_fixture.py      # shared fixture repository for the collector tests
+│   ├── fake_gh.py                # fake gh that reproduces success and failure modes without touching GitHub
+│   ├── template_test.sh          # regression tests for the frozen bash collector
 │   ├── verify_assessment_test.sh # regression tests for score aggregation, evidence checks and agreement
 │   ├── advising_test.sh          # regression tests for result freezing and advice constraint checks
 │   └── consistency_test.sh       # cross-file consistency checks for versions, evidence keys and skill references
@@ -166,7 +169,8 @@ At the end of an assessment, the scoring skill freezes its result into `assessme
 │       │   ├── score_agreement.py   # agreement (weighted kappa) between independent re-scorings
 │       │   └── freeze_result.py     # freezes the scoring result for the advice skill
 │       └── templates/
-│           ├── collect-evidence.template.sh
+│           ├── collect_evidence.template.py # evidence-collection template (Python, generates the repository's own script)
+│           ├── collect-evidence.template.sh # frozen bash version up to 0.3.5 (comparison target only; removed in the next minor)
 │           └── report.template.md   # report template
 ├── CHANGELOG.md
 ├── LICENSE                    # MIT License

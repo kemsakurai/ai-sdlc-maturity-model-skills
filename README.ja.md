@@ -28,8 +28,7 @@ GitHub リポジトリの git 履歴・ファイル・Issue・PR・GitHub Action
 ## 必要なもの
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code)（`SKILL.md` 形式のスキルを読めるエージェント）
-- `bash`、`git`（2.22 以上）、`jq`、`curl`。Windows では [Git for Windows](https://gitforwindows.org/) に付く Git Bash を使う。Git Bash には `jq` が **同梱されない** ので `winget install --id jqlang.jq -e` で入れる。収集スクリプトは起動時にこれらを検査し、足りなければ導入コマンドを示して終了コード 3 で止まる
-- Python 3.8 以上（標準ライブラリのみ）。スコア集計と再採点の一致度の計算に使う（`python3`、Windows では `py -3` / `python`）
+- Python 3.8 以上（標準ライブラリのみ）と `git`（2.22 以上）。証拠の収集、スコア集計、再採点の一致度の計算はすべて Python で動く（`python3`、Windows では `py -3` / `python`）。`bash`・`jq` は要らず、Windows でも PowerShell・コマンドプロンプトからそのまま動く。収集スクリプトは起動時に Python と `git` を検査し、無いか古ければ導入コマンド（Windows は `winget`）を示して終了コード 3 で止まる
 - [GitHub CLI](https://cli.github.com/)（`gh`）。対象リポジトリを読める権限で `gh auth login` を済ませておく。`gh` が入っていないクラウド環境（Claude Code on the web 等）では、[公式のリリース](https://github.com/cli/cli/releases) からバイナリを取得し、環境変数 `GH_TOKEN` で認証する。証拠の収集は GraphQL API が使えない環境でも REST API で動く
 - 対象リポジトリが GitHub にあること
 
@@ -84,7 +83,7 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 
 初回の流れは次のとおりです。
 
-1. リポジトリの構成（言語、テストの書き方、pre-commit・タスクランナー・CI、ADR の場所、ラベル体系など）を調べ、同梱のテンプレートから、そのリポジトリ専用の証拠収集スクリプト（既定は `scripts/ai-sdlc/collect-evidence.sh`）を生成します。配置先は実行時に確認されます。生成したパスは、エージェント向けの指示書（`AGENTS.md` / `CLAUDE.md` など。無ければ README）に 1 行記録されます。
+1. リポジトリの構成（言語、テストの書き方、pre-commit・タスクランナー・CI、ADR の場所、ラベル体系など）を調べ、同梱のテンプレートから、そのリポジトリ専用の証拠収集スクリプト（既定は `scripts/ai-sdlc/collect_evidence.py`）を生成します。配置先は実行時に確認されます。生成したパスは、エージェント向けの指示書（`AGENTS.md` / `CLAUDE.md` など。無ければ README）に 1 行記録されます。
 2. スクリプトを実行して証拠の JSON を得ます。スクリプトは読み取り専用で、`.env` には触れません。既定の集計期間は 90 日です。
 3. `criteria.md` に沿って採点します。
 4. 証拠が取れなかった G, H, M, N, O, P の項目について、GitHub の外での運用を尋ねます。回答は採点表の「外部運用」列（`申告あり` / `申告なし`）に記録し、スコアは変えません。再評価では、前回の回答を示して変わったかを尋ねます。
@@ -135,7 +134,11 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 ├── docs/
 │   └── example-report.md      # 出力例（架空のリポジトリ）
 ├── tests/
-│   ├── template_test.sh          # 証拠収集テンプレートの回帰テスト
+│   ├── collector_test.py         # 証拠収集テンプレート（Python 版）の回帰テスト
+│   ├── collector_parity_test.py  # Python 版と凍結した bash 版が同じ証拠 JSON を出すかの差分テスト
+│   ├── collector_fixture.py      # 収集器のテストで共通に使う fixture リポジトリ
+│   ├── fake_gh.py                # GitHub に触れずに成功・失敗を再現する偽の gh
+│   ├── template_test.sh          # 凍結した bash 版の回帰テスト
 │   ├── verify_assessment_test.sh # スコア集計・証拠検査・一致度スクリプトの回帰テスト
 │   ├── advising_test.sh          # 採点結果の凍結と助言の制約検査の回帰テスト
 │   └── consistency_test.sh       # 版番号・証拠キー・スキル内参照のファイル間の整合性チェック
@@ -164,7 +167,8 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 │       │   ├── score_agreement.py   # 独立した再採点どうしの一致度（重み付き κ）
 │       │   └── freeze_result.py     # 改善アドバイスに渡す採点結果の凍結
 │       └── templates/
-│           ├── collect-evidence.template.sh
+│           ├── collect_evidence.template.py # 証拠収集スクリプトのテンプレート（Python。リポジトリ専用のスクリプトを生成する）
+│           ├── collect-evidence.template.sh # 0.3.5 までの bash 版（凍結。差分テストの比較対象。次の minor で削除）
 │           └── report.template.md   # レポートの雛形
 ├── CHANGELOG.md
 ├── LICENSE                    # MIT License

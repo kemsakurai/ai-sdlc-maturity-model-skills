@@ -28,15 +28,16 @@ argument-hint: "[対象リポジトリのパス] [再評価|reassess <親Issue�
 
 ### 2. 証拠収集スクリプトの解決と実行
 
-対象リポジトリの `collect-evidence.sh`（読み取り専用・`.env` 非接触・既定窓 90 日・git 追跡ファイルのみ対象）を実行し、一次証拠 JSON を得る。数値はすべて `evidence.<key>.value` から転記し、暗算や推測で埋めない。
+対象リポジトリの証拠収集スクリプト `collect_evidence.py`（Python 3.8 以上・標準ライブラリのみ・読み取り専用・`.env` 非接触・既定窓 90 日・git 追跡ファイルのみ対象）を実行し、一次証拠 JSON を得る。数値はすべて `evidence.<key>.value` から転記し、暗算や推測で埋めない。
 
 - **探索・実行準備**：実行前に既定ブランチとのずれ・未コミット変更を確認する（詳細：`references/collector-setup.md#評価対象コミットと実行準備`）。スクリプト探索順序は `references/collector-setup.md#収集スクリプトの探索順序`。
 - **分岐ポインタ**：
   - スクリプトが無い → `references/collector-setup.md#初回スキャフォールド`
+  - 0.3.5 までの bash 版 `collect-evidence.sh` しか無い → `references/collector-setup.md#旧版（bash）収集器からの移行`
   - 既存収集器または既存 JSON を使う → `references/collector-setup.md#既存収集器の互換性検査と救済`（**旧版 JSON の `header.criteria_version` / `header.skill_version` は書き換えず保持し、採点基準と収集器の版をレポートで分けて明記する**）
   - 書き込みなしモード／外部 clone → `references/collector-setup.md#書き込みなしモードと外部リポジトリ取得`
-- **実行と匿名化**：常に `bash <スクリプトのパス> <対象> --scoring-model <採点に使うモデルの版>` の形で起動する（`./` での直接起動や `chmod +x` に頼らない）。Public リポジトリまたは公開投稿予定時は `--anonymize-authors` を付ける。Private リポジトリでも個人名掲載の可否をユーザーに確認する。
-- **プリフライト**：終了コード 3 は必要なコマンド（git 2.22 以上・jq）の不足で、何も収集していない。標準エラーの導入コマンド（Windows は `winget`）をユーザーに示して導入を待ち、推測で証拠を埋めない。Windows 固有の注意は `references/collector-setup.md#Windows`。
+- **実行と匿名化**：常に `python3 <スクリプトのパス> <対象> --scoring-model <採点に使うモデルの版>` の形で起動する（Windows で `python3` が無ければ `py -3` か `python`。`./` での直接起動や `chmod +x` に頼らない）。Public リポジトリまたは公開投稿予定時は `--anonymize-authors` を付ける。Private リポジトリでも個人名掲載の可否をユーザーに確認する。
+- **プリフライト**：終了コード 3 は必要なもの（Python 3.8 以上・git 2.22 以上）の不足で、何も収集していない。標準エラーの導入コマンド（Windows は `winget`）をユーザーに示して導入を待ち、推測で証拠を埋めない。jq・bash は要らない。Windows 固有の注意は `references/collector-setup.md#Windows`。
 - **ヘッダー確認（必須）**：`collection_errors` が空でも、`header.evaluated_ref`・`header.last_commit_date`・`header.single_author`・`header.repository_input`・`header.scoring_model` を必ず確認する。改名・取得失敗・`gh` 不可・休眠・単独メンテナ別名に該当する場合は `references/collector-setup.md#ヘッダー確認と例外対応` と `references/evidence-keys.md`（出力形式・未取得・補完クエリ）に従って対処する。
 - **完了条件**：`evidence.json` が生成され、`header.evaluated_ref` が評価対象コミットと一致し、ヘッダー確認および `collection_errors` への対処方針（再取得・補完・保留）が確定している。
 

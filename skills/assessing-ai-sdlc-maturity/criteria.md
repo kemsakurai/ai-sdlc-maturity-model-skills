@@ -1,4 +1,4 @@
-# 判定基準シート 0.3.5
+# 判定基準シート 0.3.6
 
 正本。版はスキル全体で 1 つの SemVer を使う。項目の追加や判定基準の文言を変えたら minor 以上を上げ、リポジトリの CHANGELOG（https://github.com/kemsakurai/ai-sdlc-maturity-model-skills/blob/main/CHANGELOG.md）に理由を残す。再評価は前回と major・minor が同じ版で行う。patch だけが違う版どうしは判定基準が同じなので比較できるが、major・minor が違うと比較できない。
 
@@ -60,7 +60,7 @@ N/A 注記（リポジトリの種類）：本番環境やデータを持たな�
 
 ## 項目別の判定基準
 
-各項目：出典 → −1 / 0 / 1 / 2 / 3 / 4 / 5 の順。「参照する証拠キー」はプロジェクト固有の `collect-evidence.sh` が出力する JSON の `evidence.<key>` に対応する（値そのものではなくレベル判定のヒント。3 以上に必要な運用の証拠があるかどうかは、人またはエージェントが判断する）。
+各項目：出典 → −1 / 0 / 1 / 2 / 3 / 4 / 5 の順。「参照する証拠キー」はプロジェクト固有の証拠収集スクリプト（`collect_evidence.py`）が出力する JSON の `evidence.<key>` に対応する（値そのものではなくレベル判定のヒント。3 以上に必要な運用の証拠があるかどうかは、人またはエージェントが判断する）。
 
 ### A. エージェント運用知識の蓄積と継承（DEFRA：Skills Development / Gigacore：AI Literacy）
 参照する証拠キー：`a.agent_instruction_files`, `a.skills_count`, `a.rule_history_doc_present`, `a.rule_files_count`, `a.rule_change_commits_window`

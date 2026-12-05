@@ -10,7 +10,7 @@
 #   python3 freeze_result.py --scores <scores.json> --evidence <evidence.json> [--items <items.json>] --out <assessment-result.json>
 #
 #   --scores   : A〜P の 16 項目のスコア。-1〜5 の整数・"N/A"・null（保留）。オブジェクトまたは 16 要素の配列
-#   --evidence : collect-evidence.sh が出力した証拠 JSON（ハッシュを取って凍結の証明にする）
+#   --evidence : 証拠収集スクリプト（collect_evidence.py）が出力した証拠 JSON（ハッシュを取って凍結の証明にする）
 #   --items    : 項目ごとの補足（任意）。{"G": {"evidence_keys": [...], "na_reason": "...",
 #                "pending_reason": "...", "external": "申告あり|申告なし"}}
 #   --out      : 書き出す assessment-result.json のパス

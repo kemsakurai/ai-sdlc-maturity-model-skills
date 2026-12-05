@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 証拠収集スクリプト（読み取り専用、criteria.md 0.3.5 準拠）
+# 証拠収集スクリプト（読み取り専用、criteria.md 0.3.6 準拠）
 # このファイルは assessing-ai-sdlc-maturity スキルによりプロジェクト固有に生成されました。
 # https://github.com/kemsakurai/ai-sdlc-maturity-model-skills
+#
+# 【凍結】0.3.6 から証拠収集スクリプトの正は Python 版（templates/collect_evidence.template.py）です。
+# この bash 版は、Python 版と同じ証拠 JSON を出すことを確かめる差分テストの比較対象としてだけ残しており、
+# 新しい証拠キーは足しません。次の minor 版で削除します。新しく生成するときは Python 版を使ってください。
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 kemsakurai
@@ -32,8 +36,8 @@ set -u
 # （git の既定は core.quotePath=true で、そのままだと ls-files / grep の出力とパスの照合が一致しない）
 git() { command git -c core.quotePath=false "$@"; }
 
-CRITERIA_VERSION="0.3.5"
-SKILL_VERSION="0.3.5"
+CRITERIA_VERSION="0.3.6"
+SKILL_VERSION="0.3.6"
 # このスクリプト自身とテンプレートは、設定ファイルの grep の対象から外す（自分の本文にある検索語に一致しないように）
 SELF_NAME="${0##*/}"
 TEMPLATE_NAME="collect-evidence.template.sh"

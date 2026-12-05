@@ -27,7 +27,7 @@
 | 集計期間 | {{window.start}}〜{{window.end}}（{{window.days}} 日） |
 | 判定基準シート | {{criteria_version}}（フレームワークの差分確認：{{framework_checked_at または「未確認」}}） |
 | 採点したモデル | {{header.scoring_model}}（採点の再現性：{{測定日と不安定項目の幅、または「未測定」}}） |
-| 証拠 | {{collect-evidence.sh のパス、または「書き込みなしモードで一時的に生成」}}（{{収集器の版、--anonymize-authors の有無。旧版収集器を使った場合は JSON の版番号を保持した旨を記載}}） |
+| 証拠 | {{証拠収集スクリプトのパス、または「書き込みなしモードで一時的に生成」}}（{{収集器の版、--anonymize-authors の有無。旧版収集器を使った場合は JSON の版番号を保持した旨を記載}}） |
 
 ## KPI
 
