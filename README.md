@@ -115,9 +115,10 @@ At the end of an assessment, the scoring skill freezes its result into `assessme
 /advising-ai-sdlc-improvements ./assessment-2026-12-05.result.json no-profile            # no context: smallest steps on the lowest items only
 ```
 
-- It asks about ten questions at once (team size, hours per week, next assessment date, priorities, items you do not want to raise, production users, CI/SaaS budget, limits on sending code to external AI, risk appetite, ongoing work). Any question can be answered "don't know"; answers are never guessed. You choose where the answers are stored; by default they are written neither to the repository nor to public Issues.
-- Each recommended action names the evidence keys it moves and, for items already at level 2 or above, an operational threshold (run or event counts within the window). It never claims "this will reach level N".
-- `scripts/check_advice.py` checks the advice mechanically (frozen hashes, no rescoring fields, no level claims, no actions on N/A or pending items or on items you asked to leave, assumptions backed by declared answers) before it is shown to you.
+- It asks 13 questions at once: why you want AI in your lifecycle (strategic goal), which of the four Key Value Areas of Evidence-Based Management you most want to improve, which items you intend to move by the next assessment, and your team's situation (people, hours per week, next assessment date, items you do not want to raise, production users, CI/SaaS budget, limits on sending code to external AI, risk appetite, ongoing work, decisions that need someone outside the team). Any question can be answered "don't know"; answers are never guessed. You choose where the answers are stored; by default they are written neither to the repository nor to public Issues.
+- Each action is written as a hypothesis with a success measure decided up front (an expression over evidence keys), a guardrail with a stop condition, and who has to decide (the team, or a named role outside it). It never claims "this will reach level N".
+- Actions are ordered by a fixed rule — a cost-of-delay proxy (overlap with what you declared, plus whether the item sets the overall minimum) divided by size — so the same input gives the same order. Next time you pass the previous advice, and the outcome of each action is recorded against the new evidence. The grounding in Evidence-Based Management, and where the rule is a design choice rather than theory, is in [`references/theory.md`](skills/advising-ai-sdlc-improvements/references/theory.md) (Japanese).
+- `scripts/check_advice.py` computes the candidates and the order, and checks the advice mechanically (frozen hashes, no rescoring fields, no level claims, candidate items only, required hypothesis / success measure / guardrail / decider, order, assumptions backed by declared answers, outcomes of the previous actions) before it is shown to you.
 
 ## How scoring works
 
@@ -145,9 +146,11 @@ At the end of an assessment, the scoring skill freezes its result into `assessme
 │   │   ├── SKILL.md              # improvement advice (steps and rules)
 │   │   ├── references/
 │   │   │   ├── questionnaire.md     # context profile questions and storage rules
-│   │   │   └── advice-format.md     # advice.json format
+│   │   │   ├── advice-format.md     # advice.json format
+│   │   │   ├── theory.md            # grounding in Evidence-Based Management and its limits
+│   │   │   └── kva-map.json         # items mapped to EBM Key Value Areas (design choice)
 │   │   ├── scripts/
-│   │   │   └── check_advice.py      # constraint checks for advice
+│   │   │   └── check_advice.py      # candidate items, ordering and constraint checks for advice
 │   │   └── templates/
 │   │       ├── context-profile.template.json
 │   │       └── advice.template.md   # advice document template

@@ -4,15 +4,18 @@
   "answered_at": "<YYYY-MM-DD>",
   "storage": "<保存先と公開範囲。例: 対象リポジトリ外の ~/assessments/、非公開>",
   "answers": {
+    "strategic_goal": {"value": null, "source": "unknown", "origin": null},
+    "focus_kva": {"value": [], "source": "unknown", "origin": null},
+    "item_targets": {"value": {}, "source": "unknown", "origin": null},
     "team_size": {"value": null, "source": "unknown", "origin": null},
     "capacity_hours_per_week": {"value": null, "source": "unknown", "origin": null},
     "horizon": {"value": null, "source": "unknown", "origin": null},
-    "priority_axes": {"value": [], "source": "unknown", "origin": null},
     "deprioritized_items": {"value": [], "source": "unknown", "origin": null},
     "production_users": {"value": null, "source": "unknown", "origin": null},
     "cost_constraints": {"value": null, "source": "unknown", "origin": null},
     "data_constraints": {"value": null, "source": "unknown", "origin": null},
     "risk_appetite": {"value": null, "source": "unknown", "origin": null},
-    "ongoing_initiatives": {"value": [], "source": "unknown", "origin": null}
+    "ongoing_initiatives": {"value": [], "source": "unknown", "origin": null},
+    "external_decisions": {"value": [], "source": "unknown", "origin": null}
   }
 }
