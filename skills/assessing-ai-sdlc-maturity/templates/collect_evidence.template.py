@@ -63,6 +63,10 @@ CONFIG = {
     "ADR_DIR": r'''{{ADR_DIR}}''',
     # 変更履歴・リリースログのファイルパス
     "CHANGELOG_FILE": r'''{{CHANGELOG_FILE}}''',
+    # 変更履歴を PR ごとの小さなファイル（フラグメント）に分けて置くディレクトリ（changelog.d/ や .changeset/ など。無ければ空）。
+    # 直下の .md（README・index・template を除く）の数を n.changelog_lines に、その中の定量的な改善の行を
+    # o.changelog_measurement_lines_count に足す。CHANGELOG_FILE だけでは最近の記録が見えないリポジトリで使う
+    "CHANGELOG_FRAGMENT_DIR": r'''{{CHANGELOG_FRAGMENT_DIR}}''',
     # ルール履歴ドキュメントのパス候補（空白区切り）
     "RULE_HISTORY_FILES": r'''{{RULE_HISTORY_FILES}}''',
     # 識別子付きのルールファイルを見分ける正規表現（リポジトリのルートからの相対パスに一致させる）
@@ -954,7 +958,17 @@ class Collector:
 
         changelog = c["CHANGELOG_FILE"] or "CHANGELOG.md"
         changelog_text = read_text(changelog) if self.tracked(changelog) and os.path.isfile(changelog) else None
-        self.emit("n.changelog_lines", "wc -l " + changelog, None, changelog_text.count("\n") if changelog_text is not None else 0)
+        changelog_lines = changelog_text.count("\n") if changelog_text is not None else 0
+        changelog_cmd = "wc -l " + changelog
+        # 変更履歴のフラグメント（設定したときだけ）：1 ファイルを 1 行と数えて足す
+        fragment_dir = c["CHANGELOG_FRAGMENT_DIR"]
+        fragments = []
+        if fragment_dir:
+            fragments = [fragment_dir.rstrip("/") + "/" + f for f in self.list_file_names(fragment_dir)
+                         if f.endswith(".md") and not adr_non_record.search(f)]
+            changelog_lines += len(fragments)
+            changelog_cmd += " + count of fragment files in " + fragment_dir
+        self.emit("n.changelog_lines", changelog_cmd, None, changelog_lines)
 
         retro_pr = c["RETRO_PR_SEARCH"] or "retro OR retrospective OR postmortem OR ふりかえり OR 振り返り in:title"
         self.gh_int_key("n.retro_prs_window_count",
@@ -977,7 +991,11 @@ class Collector:
         measurement = 0
         if self.tracked(changelog):
             measurement = count_matching_lines(read_text(changelog) or "", quant_rx)
-        self.emit("o.changelog_measurement_lines_count", "grep quantitative impact in changelog", None, measurement)
+        measurement_cmd = "grep quantitative impact in changelog"
+        if fragment_dir:
+            measurement += sum(count_matching_lines(read_text(f) or "", quant_rx) for f in fragments)
+            measurement_cmd += " and fragments in " + fragment_dir
+        self.emit("o.changelog_measurement_lines_count", measurement_cmd, None, measurement)
 
         # -------------------------------------------------------------------
         # P. ビジョンと適応

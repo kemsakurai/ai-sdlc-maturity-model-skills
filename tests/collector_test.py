@@ -191,7 +191,7 @@ def run_tests(work: str) -> int:
               lambda d: val(d, "b.pr_template_exists") is True and val(d, "b.issue_template_exists") is False, doc)
         check(v + ": Copilot のパス別指示書を I で検出", lambda d: ".github/instructions" in val(d, "i.tool_integration_files"), doc)
         check(v + ": Copilot のパス別指示書で J が true", lambda d: val(d, "j.governance_docs_present") is True, doc)
-        check(v + ": header.config に設定ブロックの全項目", lambda d: len(d["header"]["config"]) == 26, doc)
+        check(v + ": header.config に設定ブロックの全項目", lambda d: len(d["header"]["config"]) == 27, doc)
         check(v + ": header.preflight は Python で動いたことを示す",
               lambda d: d["header"]["preflight"]["runtime"] == "python" and d["header"]["preflight"]["python_version"] is not None, doc)
     check("default: header.config は空文字（既定値）", lambda d: d["header"]["config"]["TEST_FILE_FIND_EXPR"] == "", results["default"])
@@ -412,6 +412,26 @@ def run_tests(work: str) -> int:
         ok("404: 再試行しない（1 か所 1 回）")
     else:
         ng("404: 再試行しない（1 か所 1 回。実際は %d 回）" % e.gh_calls())
+
+    # --- 変更履歴のフラグメント（CHANGELOG_FRAGMENT_DIR） ------------------------------
+    # 直下の .md（README は除く）を 1 ファイル 1 行として n に足し、定量的な改善の行を o に足す。設定しなければ数えない
+    fx.write(os.path.join(repo, "changes", "README.md"), "3 秒短縮のように書く\n")
+    fx.write(os.path.join(repo, "changes", "2026-01-01-a.md"), "ビルドを 3 秒短縮した\nほか\n")
+    fx.write(os.path.join(repo, "changes", "2026-01-02-b.md"), "文書の手直し\n")
+    fx.write(os.path.join(repo, "changes", "sub", "c.md"), "10 秒短縮\n")
+    g("add", "changes")
+    g("commit", "-q", "-m", "docs: changelog fragments")
+    frag = os.path.join(work, "fragments.py")
+    fx.generate(fx.PY_TPL, frag, {"CHANGELOG_FRAGMENT_DIR": "changes"})
+    rc, doc, _, _ = e.run(frag, [repo])
+    check("フラグメント: n.changelog_lines に直下の .md の数（README・サブディレクトリは除く）を足す",
+          lambda d: val(d, "n.changelog_lines") == 2 and "changes" in ev(d, "n.changelog_lines")["command"], doc)
+    check("フラグメント: o.changelog_measurement_lines_count にフラグメントの定量的な行を足す",
+          lambda d: val(d, "o.changelog_measurement_lines_count") == 1, doc)
+    rc, doc, _, _ = e.run(default, [repo])
+    check("フラグメント: 設定しなければ数えない",
+          lambda d: val(d, "n.changelog_lines") == 0 and val(d, "o.changelog_measurement_lines_count") == 0
+          and d["header"]["config"]["CHANGELOG_FRAGMENT_DIR"] == "", doc)
 
     # --- 設定ファイルの壊れた JSON ---------------------------------------------------
     settings = os.path.join(repo, ".claude", "settings.json")

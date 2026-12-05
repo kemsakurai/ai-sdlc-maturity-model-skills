@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import collector_fixture as fx  # noqa: E402
 
 FAILED = False
+# Python 版で足した設定キー（0.3.6〜）。bash 版には無い
+PY_ONLY_CONFIG_KEYS = ["CHANGELOG_FRAGMENT_DIR"]
 
 
 def strip_volatile(doc: dict) -> dict:
@@ -76,6 +78,10 @@ def compare(desc: str, sh: str, py: str, target: str, env: dict, args=None) -> N
     if a is None or b is None:
         FAILED = True
         return
+    # Python 版で足した設定キー（bash 版に無い）は、空なら値に影響しないので比べない
+    for k in PY_ONLY_CONFIG_KEYS:
+        if k not in a["header"]["config"] and b["header"]["config"].get(k) == "":
+            del b["header"]["config"][k]
     d = diff(strip_volatile(a), strip_volatile(b))
     if d:
         FAILED = True

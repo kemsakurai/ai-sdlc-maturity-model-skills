@@ -11,6 +11,7 @@
 - `templates/collect_evidence.template.py`：証拠収集スクリプトのテンプレート（Python 3.8 以上・標準ライブラリのみ）。git・gh だけを外部コマンドとして呼び、jq・bash・grep・sed・find を使わない。gh には `--jq` を渡さず、生の JSON を Python で集計する。
   - 設定ブロックはスクリプト内の `CONFIG` 辞書。キー名は bash 版と同じで、値は `r'''…'''` に書く。bash 版の `header.config` の値をそのまま埋められる。埋めていない `{{...}}` が残っていれば既定値を使い、警告を出す。
   - `TEST_FILE_FIND_EXPR` の find の式（`-name` / `-iname` / `-path` / `-ipath` / `-regex` / `-o` / `-a` / `!` / `( )`）を Python で解釈する。解釈できない述語は終了コード 1 で止める。正規表現の POSIX 文字クラス（`[[:space:]]` 等）は Python の re で読める形に置き換える。
+  - 設定 `CHANGELOG_FRAGMENT_DIR`（任意）：変更履歴を PR ごとのフラグメント（`changelog.d/` 等）に分けているリポジトリで、直下の `.md`（README・index・template を除く）の数を `n.changelog_lines` に、その中の定量的な改善の行を `o.changelog_measurement_lines_count` に足す。空なら値は変わらない。bash 版を独自に拡張して同じことをしていたリポジトリ（scrum-graph.dev）が、移行で証拠を失わないようにするため。
   - `--out <ファイル>`：証拠 JSON をファイルに UTF-8 で直接書く。Windows の PowerShell はリダイレクト・パイプの途中で外部コマンドの出力をコードページとして読み直し、日本語の値を化けさせるため。
   - プリフライトは Python 3.8 以上と git 2.22 以上を検査し、足りなければ終了コード 3 で止まる。`header.preflight` は `runtime`（`"python"`）・`python_version` を持ち、`bash_version`・`jq_version` は無くなった。`platform` は `sys.platform`。
   - 同じ設定ブロックの名前・テンプレートのほか、移行中に同じリポジトリに残っている bash 版の収集器（`collect-evidence.sh`）も、設定ファイルの検索から外す。
