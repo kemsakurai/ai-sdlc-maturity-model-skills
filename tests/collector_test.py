@@ -80,7 +80,7 @@ class Env:
         except OSError:
             return []
 
-    def run(self, script: str, args: list, mode: str = "unauth", extra_env=None, path=None, fake_gh=True):
+    def run(self, script: str, args: list, mode: str = "unauth", extra_env=None, path=None, fake_gh=True, cwd=None):
         env = fx.git_env(self.work)
         env.update({"FAKE_GH_MODE": mode, "FAKE_GH_COUNTER": self.counter, "FAKE_GH_LOG": self.log, "GH_RETRY_SLEEP": "0"})
         env.pop("GH_REPO", None)
@@ -91,7 +91,7 @@ class Env:
         if path is not None:
             env["PATH"] = path
         env.update(extra_env or {})
-        p = subprocess.run([sys.executable, script] + args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        p = subprocess.run([sys.executable, script] + args, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         out = p.stdout.decode("utf-8", "replace")
         err = p.stderr.decode("utf-8", "replace")
         try:
@@ -226,8 +226,8 @@ def run_tests(work: str) -> int:
         ng("framework_checked_at の形式が違えばエラー")
 
     # --out: 標準出力ではなくファイルに UTF-8 で書く（相対パスは呼び出し元のディレクトリから見る）
-    out_rel = os.path.relpath(os.path.join(work, "out.json"))
-    rc, doc, out, _ = e.run(default, [repo, "--out", out_rel])
+    # 呼び出し元のディレクトリを work にして相対パスで渡す（Windows では一時ディレクトリとチェックアウト先のドライブが違うことがある）
+    rc, doc, out, _ = e.run(default, [repo, "--out", "out.json"], cwd=work)
     try:
         with open(os.path.join(work, "out.json"), encoding="utf-8") as f:
             out_doc = json.load(f)
@@ -364,6 +364,9 @@ def run_tests(work: str) -> int:
     check("gh 使えない: collection_errors が GitHub の 12 キー", lambda d: sorted(d["header"]["collection_errors"]) == fx.GH_KEYS, doc)
     check("gh 使えない: 値は 0 ではなく null", lambda d: all(val(d, k) is None for k in fx.GH_KEYS), doc)
     check("gh 使えない: error に理由が入る", lambda d: "gh auth login" in ev(d, "b.issues_open_count")["error"], doc)
+    # Windows では gh の標準エラーが CRLF になる。理由は 1 行にし、\r を残さない
+    check("gh 使えない: error に改行・\\r が残らない",
+          lambda d: all("\r" not in v["error"] and "\n" not in v["error"] for v in d["evidence"].values() if v.get("error")), doc)
     check("gh 使えない: GitHub 以外のキーは取得できている",
           lambda d: len([k for k, v in d["evidence"].items() if v.get("error") is None]) == fx.N_LOCAL_KEYS, doc)
     if e.gh_calls() == 1:

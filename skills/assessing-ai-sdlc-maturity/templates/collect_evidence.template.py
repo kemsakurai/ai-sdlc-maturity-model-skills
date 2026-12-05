@@ -241,8 +241,8 @@ def run(args: list, cwd=None, env=None):
 
 
 def one_line(err: str) -> str:
-    """エラーメッセージを 1 行・最大 300 文字にする。"""
-    s = re.sub(r" +", " ", err.replace("\n", " ")).rstrip(" ")
+    """エラーメッセージを 1 行・最大 300 文字にする（Windows の CRLF の \\r も残さない）。"""
+    s = re.sub(r" +", " ", re.sub(r"\r\n|\r|\n", " ", err)).rstrip(" ")
     return s[:300]
 
 
