@@ -1,0 +1,2 @@
+# Python のバイトコード（テストが tests/collector_fixture.py を import すると作られる）
+__pycache__/

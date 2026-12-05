@@ -18,12 +18,21 @@ jobs:
         run: shellcheck --severity=warning skills/assessing-ai-sdlc-maturity/templates/collect-evidence.template.sh tests/*.sh
 
       - name: python syntax
-        run: python3 -m py_compile skills/*/scripts/*.py
+        run: python3 -m py_compile skills/*/scripts/*.py skills/assessing-ai-sdlc-maturity/templates/collect_evidence.template.py tests/*.py
 
       - name: consistency test
         run: bash tests/consistency_test.sh
 
-      - name: template test
+      - name: collector test (Python)
+        run: python3 tests/collector_test.py
+
+      # Python 版と凍結した bash 版が同じ証拠 JSON を出すか。fixture（偽の gh）に加え、このリポジトリ自身を本物の gh で比べる
+      - name: collector parity test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/collector_parity_test.py --real .
+
+      - name: template test (frozen bash collector)
         run: bash tests/template_test.sh
 
       - name: verify assessment test
@@ -32,7 +41,7 @@ jobs:
       - name: advising test
         run: bash tests/advising_test.sh
 
-  # Windows（Git for Windows の Git Bash）で同じテストを通す。
+  # Windows で同じテストを通す。収集器（Python 版）は PowerShell から、ほかのテストは Git Bash から動かす。
   # ランナーの既定（core.autocrlf=true）で取り出しても、.gitattributes でスクリプトが LF のままであることも確かめる。
   test-windows:
     runs-on: windows-latest
@@ -55,7 +64,7 @@ jobs:
 
       - name: scripts are checked out with LF
         run: |
-          if grep -l $'\r' skills/assessing-ai-sdlc-maturity/templates/*.sh skills/*/scripts/*.py tests/*.sh; then
+          if grep -l $'\r' skills/assessing-ai-sdlc-maturity/templates/*.sh skills/assessing-ai-sdlc-maturity/templates/*.py skills/*/scripts/*.py tests/*.sh tests/*.py; then
             echo "CRLF が混ざっています" >&2
             exit 1
           fi
@@ -63,7 +72,12 @@ jobs:
       - name: consistency test
         run: bash tests/consistency_test.sh
 
-      - name: template test
+      # Git Bash を介さず、PowerShell から Python 版の収集器を動かす（jq・bash に頼らないことを確かめる）
+      - name: collector test (Python, PowerShell)
+        shell: pwsh
+        run: python tests/collector_test.py
+
+      - name: template test (frozen bash collector)
         run: bash tests/template_test.sh
 
       - name: verify assessment test

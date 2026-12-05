@@ -12,7 +12,7 @@
 #
 #   --scores / --scores-json : A〜P の 16 項目のスコア（-1〜5 の整数または "N/A"）
 #     オブジェクト形式 {"A":3,"B":2,...,"P":3} または 16 要素の配列形式 [3,2,3,...,3] を受け付ける。
-#   --evidence : collect-evidence.sh が出力した証拠 JSON ファイル。
+#   --evidence : 証拠収集スクリプト（collect_evidence.py）が出力した証拠 JSON ファイル。
 #     未取得キー（value == null）、取得上限到達（value >= limit）、件数の矛盾を検出する。
 #
 # 必要なもの: Python 3.8 以上（標準ライブラリのみ。jq・awk は不要）
@@ -277,7 +277,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--scores", help="16 項目のスコアの JSON ファイル")
     group.add_argument("--scores-json", help="16 項目のスコアの JSON 文字列")
-    parser.add_argument("--evidence", help="collect-evidence.sh が出力した証拠 JSON ファイル")
+    parser.add_argument("--evidence", help="証拠収集スクリプト（collect_evidence.py）が出力した証拠 JSON ファイル")
     args = parser.parse_args(argv)
 
     if not (args.scores or args.scores_json or args.evidence):

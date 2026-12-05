@@ -1,6 +1,6 @@
 # 証拠キー リファレンス
 
-`collect-evidence.sh` が出力する JSON の `evidence.<key>` それぞれが、何を数え、何の目安になるかの辞書。証拠はスクリプトの出力をそのまま使い、このファイルを見て手でコマンドを実行・転記しない（`gh` を使えない環境で補完するときだけ、末尾の「GitHub MCP・検索 API で補完するときのクエリ」を使う）。
+証拠収集スクリプト（`collect_evidence.py`。0.3.5 までの bash 版 `collect-evidence.sh` も同じ形）が出力する JSON の `evidence.<key>` それぞれが、何を数え、何の目安になるかの辞書。証拠はスクリプトの出力をそのまま使い、このファイルを見て手でコマンドを実行・転記しない（`gh` を使えない環境で補完するときだけ、末尾の「GitHub MCP・検索 API で補完するときのクエリ」を使う）。
 
 キーを追加・削除・変更したら、`criteria.md` の該当項目にある「参照する証拠キー」行もあわせて直し、版を上げる。
 
@@ -22,16 +22,16 @@
       "uncommitted_changes": false
     },
     "assessed_at": "YYYY-MM-DD",
-    "criteria_version": "0.3.5",
-    "skill_version": "0.3.5",
+    "criteria_version": "0.3.6",
+    "skill_version": "0.3.6",
     "framework_checked_at": null,
     "scoring_model": "claude-opus-5-5",
     "preflight": {
-      "platform": "linux-gnu",
+      "platform": "linux",
       "windows": false,
-      "bash_version": "5.2.21(1)-release",
+      "runtime": "python",
+      "python_version": "3.12.8",
       "git_version": "2.45.1",
-      "jq_version": "1.7.1",
       "gh_found": true,
       "gh_unavailable_reason": null
     },
@@ -60,7 +60,7 @@
 - `evaluated_ref`：評価したブランチとコミット。`default_branch` は `origin/HEAD`（無ければ `origin/main`・`origin/master`）から決め、分からなければ `null`。`behind_default` は HEAD が `origin/<既定ブランチ>` より何コミット遅れているか（最後の fetch の時点）。`last_fetch_at` は最後に fetch した日時。`uncommitted_changes` は追跡されているファイルに未コミットの変更があるか。遅れ・既定ブランチ以外・未コミットの変更があると、標準エラーに警告が出る
 - `framework_checked_at`：上流フレームワーク（DEFRA / Gigacore）との差分を最後に確認した日。`--framework-checked-at YYYY-MM-DD` で渡す。渡さなければ `null`（未確認）
 - `scoring_model`：この証拠 JSON を採点するモデルの版。`--scoring-model <版>` で渡す。渡さなければ `null`。再評価や再現性測定で、モデルの違いによる揺れを切り分けるのに使う
-- `preflight`：起動時の環境検査の結果。`platform` は bash の `OSTYPE`（Git Bash なら `msys`）、`windows` は Windows（Git Bash・Cygwin）で動いたなら `true`。`git_version`・`jq_version` は検出した版、`gh_found` は gh が PATH にあったか、`gh_unavailable_reason` は gh を使えなかった理由（使えたなら `null`）。git（2.22 以上）・jq が無いときは JSON を出さず、導入コマンドを標準エラーに出して終了コード 3 で止まる
+- `preflight`：起動時の環境検査の結果。採点には使わない（実行環境の記録）。`runtime` は収集器の実装（`"python"`。0.3.5 までの bash 版の JSON にはこのキーが無く、代わりに `bash_version`・`jq_version` がある）、`platform` は Python の `sys.platform`（Windows なら `win32`。bash 版では `OSTYPE`）、`windows` は Windows で動いたなら `true`。`python_version`・`git_version` は検出した版、`gh_found` は gh が PATH にあったか、`gh_unavailable_reason` は gh を使えなかった理由（使えたなら `null`）。git（2.22 以上）が無いときは JSON を出さず、導入コマンドを標準エラーに出して終了コード 3 で止まる。`preflight` 以外のキーと値は、bash 版と Python 版で同じになる（`tests/collector_parity_test.py` で検査している）
 - `last_commit_date`：最後のコミットの日付。集計期間の開始日より前なら、`_window` のキーは休眠中のため 0 や `null` になる
 - `single_author`：単独メンテナなら `true`。bot を除いたコミット著者（`.mailmap` で名寄せした後の名前）が 1 名以下か、集計期間にマージされた PR の作成者（bot を除く）が 1 名なら `true`。`criteria.md` の N/A 注記を当てるかどうかの判断に使う
 - `single_author_basis`：`single_author` が `true` になった根拠。`"commit_authors"`（コミット著者）、`"pr_authors"`（PR の作成者）、`false` のときは `null`

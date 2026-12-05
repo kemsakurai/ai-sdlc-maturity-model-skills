@@ -2,6 +2,34 @@
 
 このプロジェクトは [Semantic Versioning](https://semver.org/lang/ja/) に従います。スキル本体と判定基準シートは 1 つの版番号を共有します。`criteria.md` の判定基準を変えたときは、以前の採点と比較できなくなるので、少なくともマイナーバージョンを上げます。patch だけが違う版どうしの採点は比較できます。
 
+## [0.3.6] - 2026-12-05
+
+証拠収集スクリプトを bash + jq から Python に移植し、Windows でも Git Bash・jq なしで動くようにしました（[kemsakurai/my-global-agent-config#148](https://github.com/kemsakurai/my-global-agent-config/issues/148)）。`criteria.md` の基準文言も証拠キーも、証拠の値も変えていない（`header.preflight` を除き bash 版と同じ JSON を出すことを差分テストで確かめた）ため patch バージョンとし、0.3.0〜0.3.5 の採点と比較できます。
+
+### 追加
+
+- `templates/collect_evidence.template.py`：証拠収集スクリプトのテンプレート（Python 3.8 以上・標準ライブラリのみ）。git・gh だけを外部コマンドとして呼び、jq・bash・grep・sed・find を使わない。gh には `--jq` を渡さず、生の JSON を Python で集計する。
+  - 設定ブロックはスクリプト内の `CONFIG` 辞書。キー名は bash 版と同じで、値は `r'''…'''` に書く。bash 版の `header.config` の値をそのまま埋められる。埋めていない `{{...}}` が残っていれば既定値を使い、警告を出す。
+  - `TEST_FILE_FIND_EXPR` の find の式（`-name` / `-iname` / `-path` / `-ipath` / `-regex` / `-o` / `-a` / `!` / `( )`）を Python で解釈する。解釈できない述語は終了コード 1 で止める。正規表現の POSIX 文字クラス（`[[:space:]]` 等）は Python の re で読める形に置き換える。
+  - 設定 `CHANGELOG_FRAGMENT_DIR`（任意）：変更履歴を PR ごとのフラグメント（`changelog.d/` 等）に分けているリポジトリで、直下の `.md`（README・index・template を除く）の数を `n.changelog_lines` に、その中の定量的な改善の行を `o.changelog_measurement_lines_count` に足す。空なら値は変わらない。bash 版を独自に拡張して同じことをしていたリポジトリ（scrum-graph.dev）が、移行で証拠を失わないようにするため。
+  - `--out <ファイル>`：証拠 JSON をファイルに UTF-8 で直接書く。Windows の PowerShell はリダイレクト・パイプの途中で外部コマンドの出力をコードページとして読み直し、日本語の値を化けさせるため。
+  - プリフライトは Python 3.8 以上と git 2.22 以上を検査し、足りなければ終了コード 3 で止まる。`header.preflight` は `runtime`（`"python"`）・`python_version` を持ち、`bash_version`・`jq_version` は無くなった。`platform` は `sys.platform`。
+  - 同じ設定ブロックの名前・テンプレートのほか、移行中に同じリポジトリに残っている bash 版の収集器（`collect-evidence.sh`）も、設定ファイルの検索から外す。
+- `tests/collector_test.py`：Python 版の回帰テスト。`template_test.sh` の検査をすべて同じ期待値で移植し、`--out`・テンプレートのままの実行・解釈できない find の式・古い git のプリフライトを加えた。jq・bash なしで動き、CI の Windows では PowerShell から実行する。
+- `tests/collector_parity_test.py`：Python 版と bash 版が同じ証拠 JSON（`header.preflight` と取得時刻を除く）と同じ警告を出すかの差分テスト。fixture（偽の gh の 6 つの振る舞い・匿名化・改名・休眠・窓の変更）に加え、`--real <path>` で実在のリポジトリを本物の gh で比べる。CI ではこのリポジトリ自身を比べる。
+- `tests/fake_gh.py`・`tests/collector_fixture.py`：偽の gh（Python。`--jq` が付いたときは本物の jq で評価するので bash 版にも使える）と、fixture リポジトリの作成を共通化した。
+- `references/collector-setup.md`：`## 旧版（bash）収集器からの移行` 節（設定の取り出し・生成・一致の確認・置き換え）を加えた。
+
+### 変更
+
+- `SKILL.md` 手順 2：起動を `python3 <パス> …`（Windows は `py -3`）にし、終了コード 3 の意味を「Python 3.8 以上・git 2.22 以上の不足」に改めた。bash 版しか無いときの分岐を加えた。
+- `references/collector-setup.md`：探索順序（Python 版の標準パス `scripts/ai-sdlc/collect_evidence.py` を先に、bash 版の標準パスは移行の入口として後に）、初回スキャフォールド（Python 版テンプレートから生成。`.gitattributes` の LF 固定は任意に）、`## Windows` 節（Git Bash・jq の導入・CRLF・jq の改行の注意を外し、`py -3` での起動・文字コード・`--out` に書き換え）を更新した。
+- `references/evidence-keys.md`：`header.preflight` の形と説明を Python 版に合わせた。
+- `templates/collect-evidence.template.sh`：凍結した。差分テストの比較対象としてだけ残し、新しい証拠キーは足さない。次の minor 版で削除する。
+- `tests/consistency_test.sh`：版番号と証拠キーを Python 版のテンプレートから読み、凍結した bash 版とも一致することを検査する。
+- CI：Python 版の回帰テスト（Ubuntu・Windows の PowerShell）と差分テスト（Ubuntu）を加えた。
+- README：必要なものから `bash`・`jq`・`curl` を外し、収集スクリプトの既定のパスと構成図を更新した。
+
 ## [0.3.5] - 2026-12-05
 
 改善アドバイス用のスキル `advising-ai-sdlc-improvements` を加え、採点と助言を分けました（[kemsakurai/my-global-agent-config#147](https://github.com/kemsakurai/my-global-agent-config/issues/147)）。`criteria.md` の各レベルの基準文言は変えていないため patch バージョンとし、0.3.0〜0.3.4 の採点と比較できます。
