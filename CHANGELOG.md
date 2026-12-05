@@ -2,6 +2,25 @@
 
 このプロジェクトは [Semantic Versioning](https://semver.org/lang/ja/) に従います。スキル本体と判定基準シートは 1 つの版番号を共有します。`criteria.md` の判定基準を変えたときは、以前の採点と比較できなくなるので、少なくともマイナーバージョンを上げます。patch だけが違う版どうしの採点は比較できます。
 
+## [0.3.5] - 2026-12-05
+
+改善アドバイス用のスキル `advising-ai-sdlc-improvements` を加え、採点と助言を分けました（[kemsakurai/my-global-agent-config#147](https://github.com/kemsakurai/my-global-agent-config/issues/147)）。`criteria.md` の各レベルの基準文言は変えていないため patch バージョンとし、0.3.0〜0.3.4 の採点と比較できます。
+
+### 追加
+
+- `skills/advising-ai-sdlc-improvements/`（新しいスキル）：凍結した採点結果（`assessment-result.json`）とチームの文脈プロファイル（`context-profile.json`）から、改善施策の順序と進め方を助言する。採点の再計算・判定基準の再解釈・昇格の断言をせず、申告（`declared`）でない回答に頼る前提は未確認として明記する。新しいコンテキストで動かし、採点の会話やレポートの所見は読まない。
+  - `references/questionnaire.md`：他チームが説明なしで答えられる問診票（10 問、すべて「分からない」可）と、プロファイルの保存先・公開範囲の決まり（既定では対象リポジトリにも公開の Issue にも書かない）。
+  - `references/advice-format.md`・`templates/advice.template.md`・`templates/context-profile.template.json`：助言とプロファイルの形。
+  - `scripts/check_advice.py`：助言の制約違反を機械的に検査する（凍結した結果・プロファイルのハッシュの一致、スコアを書き換える欄の禁止、昇格の断言の検出、N/A・保留・「上げなくてよい」と申告された項目への施策の禁止、現在 2 以上の項目での運用実績の閾値、証拠キーの実在、前提と申告の対応、「やらない方がよいこと」の欄）。
+- `assessing-ai-sdlc-maturity/scripts/freeze_result.py`：採点結果を凍結する。スコアと根拠にした証拠キーに、証拠 JSON の sha256 と、`criteria.md` から機械的に取り出した項目ごとの「参照する証拠キー」と次のレベルの基準文（原文）を添える。所見・物語は入れない。証拠 JSON と `criteria.md` の版（major・minor）が違えば止まる。
+- `tests/advising_test.sh`：凍結と制約検査の回帰テスト。CI（Ubuntu・Windows）で実行する。
+
+### 変更
+
+- `assessing-ai-sdlc-maturity/SKILL.md`：手順 5 で採点結果を凍結し、手順 6 の最後に改善アドバイスの希望を尋ねるようにした（希望されたら新しいコンテキストで起動し、凍結ファイルのパスだけを渡す）。自己生成物の除外に、改善アドバイスの出力（`advice-*`）と文脈プロファイルを加えた。
+- `tests/consistency_test.sh`：すべてのスキルの SKILL.md について、相対参照（`python3 scripts/…` 形式のコマンドを含む）・見出しアンカー・`name` とディレクトリ名の一致・plugin.json への登録を検査するようにした。テンプレートの JSON の妥当性も検査する。
+- README：スキルの一覧、改善の助言を受ける手順、ユーザースキルとして入れるときの symlink、構成図を更新した。
+
 ## [0.3.4] - 2026-12-05
 
 Windows で動かせるようにし、採点の揺れを測って扱えるようにしました（[kemsakurai/my-global-agent-config#146](https://github.com/kemsakurai/my-global-agent-config/issues/146)）。`criteria.md` の各レベルの基準文言は変えていないため patch バージョンとし、0.3.0〜0.3.3 の採点と比較できます。

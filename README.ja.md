@@ -7,6 +7,7 @@ GitHub リポジトリの git 履歴・ファイル・Issue・PR・GitHub Action
 | スキル | 呼び出し | 内容 |
 | --- | --- | --- |
 | [`assessing-ai-sdlc-maturity`](skills/assessing-ai-sdlc-maturity/SKILL.md) | `/assessing-ai-sdlc-maturity` | 固定の判定基準シート（16 項目 × 7 段階）でリポジトリを採点し、ベースラインと再評価を GitHub の親 Issue に記録する |
+| [`advising-ai-sdlc-improvements`](skills/advising-ai-sdlc-improvements/SKILL.md) | `/advising-ai-sdlc-improvements` | 凍結した採点結果とチームの事情（人数・時間・期限・制約・優先したい軸）から、改善施策の順序と進め方を助言する。**スコアは変えない** |
 
 ## このスキルでできること・できないこと
 
@@ -42,6 +43,7 @@ GitHub リポジトリの git 履歴・ファイル・Issue・PR・GitHub Action
 git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git ~/ai-sdlc-maturity-model-skills
 mkdir -p ~/.claude/skills
 ln -s ~/ai-sdlc-maturity-model-skills/skills/assessing-ai-sdlc-maturity ~/.claude/skills/assessing-ai-sdlc-maturity
+ln -s ~/ai-sdlc-maturity-model-skills/skills/advising-ai-sdlc-improvements ~/.claude/skills/advising-ai-sdlc-improvements
 ```
 
 更新は clone したディレクトリで `git pull` するだけです。symlink を使わずに `skills/assessing-ai-sdlc-maturity` ディレクトリをコピーしてもかまいません。著作権・ライセンスの表示は `SKILL.md` の末尾と `criteria.md` の「出典とライセンス」節に入っているので、コピーするときはそれらを消さないでください。
@@ -101,6 +103,20 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 - 証拠 JSON には、コミット著者名（`header.authors_top5`）と PR 作成者のログイン名（`l.pr_authors_window`）が含まれます。Public リポジトリでは、これらを `author-1` のような仮の名前に置き換えて収集します（証拠収集スクリプトの `--anonymize-authors`）。件数や順位はそのまま残ります。
 - 他人が管理するリポジトリで使うときは、Issue を作る前にメンテナーの了解を得てください。
 
+### 改善の助言を受ける
+
+採点スキルは最後に、採点結果を `assessment-<評価日>.result.json` に凍結します（スコア、根拠にした証拠キー、次のレベルの基準文の原文、証拠 JSON のハッシュ）。そのうえで、チームの事情に合わせた助言が要るかを尋ねます。助言は別のスキルとして **新しいコンテキストで** 動くので、採点の会話が助言に混ざることも、助言が次回の採点に混ざることもありません。
+
+```text
+/advising-ai-sdlc-improvements ./assessment-2026-12-05.result.json                       # 先に問診票に答える
+/advising-ai-sdlc-improvements ./assessment-2026-12-05.result.json ./context-profile.json # 保存した回答を使い回す
+/advising-ai-sdlc-improvements ./assessment-2026-12-05.result.json プロファイルなし        # 事情を伝えずに、最小値の項目への小さな一手だけを出す
+```
+
+- 10 問ほどを 1 回にまとめて尋ねます（人数、週に使える時間、次回の評価時期、優先したい軸、上げなくてよい項目、本番の利用者、CI・SaaS の予算、外部 AI に送れる範囲、リスク選好、進行中の取り組み）。どの質問にも「分からない」と答えられ、答えを推測で埋めることはありません。回答の保存先は選べます。既定ではリポジトリにも公開の Issue にも書きません。
+- 施策ごとに、動く証拠キーと、レベル 2 以上の項目では運用実績の閾値（集計期間内の実行回数・件数）を示します。「レベル N になる」とは書きません。
+- 助言を見せる前に `scripts/check_advice.py` で機械的に検査します（凍結したハッシュの一致、スコアを書き換える欄が無いこと、昇格の断言が無いこと、N/A・保留の項目や「上げなくてよい」と答えた項目を対象にしないこと、前提が申告済みの回答に基づくこと）。
+
 ## 採点の考え方
 
 - **尺度**：−1（抵抗）/ 0（場当たり）/ 1（探索）/ 2（構造化）/ 3（確立）/ 4（統合）/ 5（変革）の 7 段階。1 から連続して満たした最高レベルがその項目のスコアです。
@@ -120,8 +136,19 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 ├── tests/
 │   ├── template_test.sh          # 証拠収集テンプレートの回帰テスト
 │   ├── verify_assessment_test.sh # スコア集計・証拠検査・一致度スクリプトの回帰テスト
-│   └── consistency_test.sh       # 版番号・証拠キーのファイル間の整合性チェック
+│   ├── advising_test.sh          # 採点結果の凍結と助言の制約検査の回帰テスト
+│   └── consistency_test.sh       # 版番号・証拠キー・スキル内参照のファイル間の整合性チェック
 ├── skills/
+│   ├── advising-ai-sdlc-improvements/
+│   │   ├── SKILL.md              # 改善アドバイス（手順と守ること）
+│   │   ├── references/
+│   │   │   ├── questionnaire.md     # 文脈プロファイルの問診票と保存の決まり
+│   │   │   └── advice-format.md     # advice.json の形
+│   │   ├── scripts/
+│   │   │   └── check_advice.py      # 助言の制約検査
+│   │   └── templates/
+│   │       ├── context-profile.template.json
+│   │       └── advice.template.md   # 助言の文書の雛形
 │   └── assessing-ai-sdlc-maturity/
 │       ├── SKILL.md              # スキル本体（手順）
 │       ├── criteria.md           # 判定基準シート
@@ -131,7 +158,8 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 │       │   └── reassessment.md      # 再評価・同一 HEAD の再採点・再現性測定・フレームワーク差分確認
 │       ├── scripts/
 │       │   ├── verify_assessment.py # スコア集計・検算・証拠 JSON 検査
-│       │   └── score_agreement.py   # 独立した再採点どうしの一致度（重み付き κ）
+│       │   ├── score_agreement.py   # 独立した再採点どうしの一致度（重み付き κ）
+│       │   └── freeze_result.py     # 改善アドバイスに渡す採点結果の凍結
 │       └── templates/
 │           ├── collect-evidence.template.sh
 │           └── report.template.md   # レポートの雛形

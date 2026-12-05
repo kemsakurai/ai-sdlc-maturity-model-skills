@@ -18,7 +18,7 @@ jobs:
         run: shellcheck --severity=warning skills/assessing-ai-sdlc-maturity/templates/collect-evidence.template.sh tests/*.sh
 
       - name: python syntax
-        run: python3 -m py_compile skills/assessing-ai-sdlc-maturity/scripts/*.py
+        run: python3 -m py_compile skills/*/scripts/*.py
 
       - name: consistency test
         run: bash tests/consistency_test.sh
@@ -28,6 +28,9 @@ jobs:
 
       - name: verify assessment test
         run: bash tests/verify_assessment_test.sh
+
+      - name: advising test
+        run: bash tests/advising_test.sh
 
   # Windows（Git for Windows の Git Bash）で同じテストを通す。
   # ランナーの既定（core.autocrlf=true）で取り出しても、.gitattributes でスクリプトが LF のままであることも確かめる。
@@ -52,7 +55,7 @@ jobs:
 
       - name: scripts are checked out with LF
         run: |
-          if grep -l $'\r' skills/assessing-ai-sdlc-maturity/templates/*.sh skills/assessing-ai-sdlc-maturity/scripts/*.py tests/*.sh; then
+          if grep -l $'\r' skills/assessing-ai-sdlc-maturity/templates/*.sh skills/*/scripts/*.py tests/*.sh; then
             echo "CRLF が混ざっています" >&2
             exit 1
           fi
@@ -65,3 +68,6 @@ jobs:
 
       - name: verify assessment test
         run: bash tests/verify_assessment_test.sh
+
+      - name: advising test
+        run: bash tests/advising_test.sh

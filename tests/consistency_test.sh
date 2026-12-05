@@ -55,26 +55,43 @@ echo "     template=$N_TPL evidence-keys.md=$(printf '%s\n' "$KEYS_DOC" | grep -
 if [ "$KEYS_TPL" = "$KEYS_DOC" ]; then pass "テンプレートと evidence-keys.md のキーが一致"; else fail "テンプレートと evidence-keys.md のキーが一致"; diff <(printf '%s\n' "$KEYS_TPL") <(printf '%s\n' "$KEYS_DOC") | sed 's/^/     /'; fi
 if [ "$KEYS_TPL" = "$KEYS_CRIT" ]; then pass "テンプレートと criteria.md のキーが一致"; else fail "テンプレートと criteria.md のキーが一致"; diff <(printf '%s\n' "$KEYS_TPL") <(printf '%s\n' "$KEYS_CRIT") | sed 's/^/     /'; fi
 
-# --- SKILL.md の相対参照ファイル・見出しアンカー ------------------------------
-REF_TARGETS="$(grep -oE '`(criteria\.md|(references|scripts|templates)/[A-Za-z0-9_.-]+(#[^` ]+)?)( [^`]+)?`' "$SKILL_DIR/SKILL.md" | sed -E 's/^`([^` ]+).*`$/\1/' | sort -u)"
-while IFS= read -r ref; do
-  [ -n "$ref" ] || continue
-  ref_file="${ref%%#*}"
-  if [ -f "$SKILL_DIR/$ref_file" ]; then
-    pass "SKILL.md の相対参照 $ref_file が存在する"
-  else
-    fail "SKILL.md の相対参照 $ref_file が存在する"
-    continue
-  fi
-  if [ "$ref" != "$ref_file" ]; then
-    ref_heading="${ref#*#}"
-    if grep -qE "^#+ ${ref_heading}$" "$SKILL_DIR/$ref_file"; then
-      pass "SKILL.md の参照見出し $ref が存在する"
+# --- 各スキルの SKILL.md の相対参照ファイル・見出しアンカー --------------------
+# 本文中の `references/…`・`scripts/…`・`templates/…`・`criteria.md` と、`python3 scripts/…` 形式のコマンド中のスクリプトを検査する
+for skill_dir in "$ROOT"/skills/*/; do
+  skill_dir="${skill_dir%/}"
+  skill="${skill_dir##*/}"
+  REF_TARGETS="$( {
+    grep -oE '`(criteria\.md|(references|scripts|templates)/[A-Za-z0-9_.-]+(#[^` ]+)?)( [^`]+)?`' "$skill_dir/SKILL.md" | sed -E 's/^`([^` ]+).*`$/\1/'
+    grep -oE '`python3 scripts/[A-Za-z0-9_.-]+' "$skill_dir/SKILL.md" | sed -E 's/^`python3 //'
+  } | sort -u)"
+  while IFS= read -r ref; do
+    [ -n "$ref" ] || continue
+    ref_file="${ref%%#*}"
+    if [ -f "$skill_dir/$ref_file" ]; then
+      pass "$skill/SKILL.md の相対参照 $ref_file が存在する"
     else
-      fail "SKILL.md の参照見出し $ref が存在する"
+      fail "$skill/SKILL.md の相対参照 $ref_file が存在する"
+      continue
     fi
-  fi
-done <<< "$REF_TARGETS"
+    if [ "$ref" != "$ref_file" ]; then
+      ref_heading="${ref#*#}"
+      if grep -qE "^#+ ${ref_heading}$" "$skill_dir/$ref_file"; then
+        pass "$skill/SKILL.md の参照見出し $ref が存在する"
+      else
+        fail "$skill/SKILL.md の参照見出し $ref が存在する"
+      fi
+    fi
+  done <<< "$REF_TARGETS"
+  # frontmatter の name とディレクトリ名、plugin.json への登録
+  if grep -qx "name: $skill" "$skill_dir/SKILL.md"; then pass "$skill/SKILL.md の name がディレクトリ名と一致"; else fail "$skill/SKILL.md の name がディレクトリ名と一致"; fi
+  if jq -e --arg p "./skills/$skill" '.skills | index($p) != null' "$ROOT/.claude-plugin/plugin.json" >/dev/null; then pass "plugin.json に $skill が登録されている"; else fail "plugin.json に $skill が登録されている"; fi
+done
+
+# --- JSON のテンプレート ------------------------------------------------------
+for f in "$ROOT"/skills/*/templates/*.json; do
+  [ -e "$f" ] || continue
+  if jq -e . "$f" >/dev/null 2>&1; then pass "${f#"$ROOT"/} は正しい JSON"; else fail "${f#"$ROOT"/} は正しい JSON"; fi
+done
 
 # --- README（英語版と日本語版） -----------------------------------------------
 N_H2_EN="$(grep -c '^## ' "$ROOT/README.md")"
