@@ -6,7 +6,14 @@ import shutil
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# テストの結果（日本語）を、Windows のコンソール（cp1252 など）でも落ちずに出す
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    except (AttributeError, ValueError):
+        pass
+
+ROOT =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATES = os.path.join(ROOT, "skills", "assessing-ai-sdlc-maturity", "templates")
 PY_TPL = os.path.join(TEMPLATES, "collect_evidence.template.py")
 SH_TPL = os.path.join(TEMPLATES, "collect-evidence.template.sh")
