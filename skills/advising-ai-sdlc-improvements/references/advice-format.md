@@ -42,12 +42,12 @@
 | --- | --- |
 | `basis` | 何に対する助言か。`check_advice.py` がハッシュの一致を確かめる |
 | `mode` | `profile`（プロファイルあり）か `no-profile`。`no-profile` では `assumptions` を使えず、全体の最小値の項目だけを対象にする |
-| `actions` | 施策。**優先度の高い順**に並べる（優先度は `check_advice.py` の出力の `ranking`。依存先を前に置くのは可） |
+| `actions` | 施策。**優先度の高い順**に並べる（優先度は `check_advice.py` の出力の `ranking`。依存先を前に置くのは可。同点は `dependents`、次に `cost_of_delay` の大きい方を先に） |
 | `actions[].target_items` | 対象の項目（A〜P）。候補の項目（`check_advice.py` の出力の `candidates`）だけ |
 | `actions[].kva` | 施策が効く KVA（`CV`・`UV`・`T2M`・`A2I`）。対象項目の KVA（`kva-map.json`）と重なること |
 | `actions[].hypothesis` | 仮説。何を変えると、どの証拠がどう動き、戦略的ゴールにどうつながると考えるか |
 | `actions[].evidence_keys` | 施策で動く証拠キー（証拠 JSON に実在するもの）。対象項目の `reference_keys` を少なくとも 1 つ含めるのが原則 |
-| `actions[].success_measure` | 成功の判定。実在する証拠キーを含む式で、施策を始める前に決める。現在 2 以上の項目では、存在ではなく運用実績（窓内の実行回数・件数）で書く |
+| `actions[].success_measure` | 成功の判定。実在する証拠キーを含む式で、施策を始める前に決める。現在 2 以上の項目では、存在ではなく運用実績（窓内の実行回数・件数）で書く。閾値（数値か比較の式）は、`check_advice.py` の出力の `candidates.<項目>.current_values`（凍結時の値）から決める。閾値が無いと警告（`success-threshold`）になる |
 | `actions[].guardrail` | 悪化を見張る指標（`measure`）と中止の条件（`stop_condition`）。証拠キーでなくてよい |
 | `actions[].decider` | `team`（チームで決められる）か `external`（外の判断が要る）。`external` なら `decider_note` に誰（役割）の判断かを書く |
 | `actions[].assumptions` | 前提にした回答の id（`questionnaire.md`）。申告（`declared`）でない回答は `unverified_assumptions` にも載せる |

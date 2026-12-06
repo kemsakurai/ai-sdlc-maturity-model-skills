@@ -156,7 +156,8 @@ At the end of an assessment, the scoring skill freezes its result into `assessme
 │   │   │   └── check_advice.py      # candidate items, ordering and constraint checks for advice
 │   │   └── templates/
 │   │       ├── context-profile.template.json
-│   │       └── advice.template.md   # advice document template
+│   │       ├── advice.template.md   # advice document template
+│   │       └── action-issue.template.md  # issue template for one action
 │   └── assessing-ai-sdlc-maturity/
 │       ├── SKILL.md              # the skill itself (steps)
 │       ├── criteria.md           # criteria sheet
