@@ -7,6 +7,11 @@
 # Copyright (c) 2026 kemsakurai
 #
 # 使い方:
+#   python3 check_advice.py --result <assessment-result.json> --show-items
+#       問診の前に、項目の表（記号・名前・現在の点・次のレベルの基準文・現在の証拠の値）を出す
+#   python3 check_advice.py --result <assessment-result.json> --advice <advice.json> --init
+#                           [--profile <context-profile.json>] [--previous-advice <前回の advice.json>]
+#       ハッシュを埋めた施策が空の advice.json を書き出し（既にあれば止まる）、続けて検査して候補の項目を出す
 #   python3 check_advice.py --result <assessment-result.json> --advice <advice.json>
 #                           [--profile <context-profile.json>] [--previous-advice <前回の advice.json>]
 #
@@ -15,7 +20,7 @@
 #   - スコア・レベルを書き換える欄が無いか。「レベル N になる」「G が 3 に上がる」のような昇格の断言が無いか
 #   - 施策の対象が候補の項目か（採点済み・「上げなくてよい」でない・目指す状態が現在より上・プロファイルなしなら最小値の項目）
 #   - 施策が仮説・成功の判定（実在する証拠キーを含む式）・悪化を見張る指標と中止の条件・KVA・決める人・規模を持つか
-#   - 施策の並びが、遅延コストの代理値 ÷ 規模の高い順か（依存先を前に置くのは可）
+#   - 施策の並びが、遅延コストの代理値 ÷ 規模の高い順か（依存先を前に置くのは可）。同点の並びは警告で検査する
 #   - 前提がプロファイルの回答に対応しているか。申告でない回答に頼る前提が未確認の一覧に載っているか
 #   - 前回の助言が渡されたら、前回の施策すべてに結果の記録（followup）があるか
 # 標準出力の JSON には、違反・警告に加えて、候補の項目と施策の優先度（ranking）を出す。
@@ -108,13 +113,17 @@ def text(v: Any) -> bool:
 
 def priorities(result: Dict[str, Any], profile_mode: bool, answers: Dict[str, Any],
                kva_map: Dict[str, List[str]]) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any]]:
-    """候補の項目と、項目ごとの遅延コストの代理値（価値 + 評価上の制約）を計算する。"""
+    """候補の項目と、項目ごとの遅延コストの代理値（価値 + 観測された問題 + 評価上の制約）を計算する。"""
     items: Dict[str, Any] = result.get("items") or {}
     scored = {k: v["score"] for k, v in items.items() if v.get("status") == "scored" and isinstance(v.get("score"), int)}
     overall_min = min(scored.values()) if scored else None
     deprioritized: Set[str] = set()
     for x in declared(answers, "deprioritized_items") or []:
         deprioritized.add(x.get("item") if isinstance(x, dict) else x)
+    observed: Set[str] = set()
+    if profile_mode:
+        for x in declared(answers, "observed_problems") or []:
+            observed.add(x.get("item") if isinstance(x, dict) else x)
     targets = declared(answers, "item_targets") if profile_mode else None
     targets = targets if isinstance(targets, dict) and targets else None
     focus = set(declared(answers, "focus_kva") or []) if profile_mode else set()
@@ -139,11 +148,37 @@ def priorities(result: Dict[str, Any], profile_mode: bool, answers: Dict[str, An
             value, why = 1, "申告の優先とは重ならない"
         if targets is not None and focus & set(kva_map.get(item, [])):
             why += f"。良くしたい KVA（{', '.join(sorted(focus & set(kva_map.get(item, []))))}）にも当たる"
+        obs = 1 if item in observed else 0
+        if obs:
+            why += "。問題が観測されていると申告されている"
         if constraint:
             why += "。全体の最小値の項目"
-        candidates[item] = {"value": value, "constraint": constraint, "cost_of_delay": value + constraint, "why": why}
-    meta = {"overall_min": overall_min, "item_targets_used": targets is not None, "focus_kva": sorted(focus)}
+        candidates[item] = {"value": value, "observed": obs, "constraint": constraint,
+                            "cost_of_delay": value + obs + constraint, "why": why}
+    for item, c in candidates.items():
+        c["current_values"] = (items.get(item) or {}).get("evidence_values") or {}
+    meta = {"overall_min": overall_min, "item_targets_used": targets is not None, "focus_kva": sorted(focus),
+            "observed_problems_used": sorted(observed)}
     return candidates, meta
+
+
+def item_table(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """問診で示す項目の表。記号を覚えていなくても目指す状態を答えられるようにする。"""
+    items: Dict[str, Any] = result.get("items") or {}
+    overall_min = ((result.get("summary") or {}).get("overall") or {}).get("min")
+    rows = []
+    for k in sorted(items):
+        it = items[k]
+        rows.append({
+            "item": k,
+            "name": it.get("name"),
+            "score": it.get("score"),
+            "status": it.get("status"),
+            "overall_min": it.get("status") == "scored" and it.get("score") == overall_min,
+            "next_criterion": (it.get("next_level") or {}).get("criterion"),
+            "current_values": it.get("evidence_values") or {},
+        })
+    return rows
 
 
 def check(result: Dict[str, Any], result_sha: str, advice: Dict[str, Any], profile: Optional[Dict[str, Any]],
@@ -239,6 +274,9 @@ def check(result: Dict[str, Any], result_sha: str, advice: Dict[str, Any], profi
             bad("hypothesis", "hypothesis（何を変えると、どの証拠がどう動くと考えるか）がありません", where)
         if not [k for k in EVIDENCE_KEY_RE.findall(a.get("success_measure") or "") if k in ev_keys]:
             bad("success-measure", "success_measure に、成功の判定（実在する証拠キーを含む式）が要ります", where)
+        elif not re.search(r"\d|[<>=!]=?|[≥≤≠]", EVIDENCE_KEY_RE.sub("", a.get("success_measure") or "")):
+            warn("success-threshold", "success_measure に閾値（数値か比較の式）がありません。"
+                                      "candidates の current_values（現在の値）から閾値を決めてください", where)
         guard = a.get("guardrail") or {}
         if not (isinstance(guard, dict) and text(guard.get("measure")) and text(guard.get("stop_condition"))):
             bad("guardrail", "guardrail に、悪化を見張る指標（measure）と中止の条件（stop_condition）が要ります", where)
@@ -289,12 +327,22 @@ def check(result: Dict[str, Any], result_sha: str, advice: Dict[str, Any], profi
                 stack.extend(deps.get(d, ()))
         return seen
 
+    # 同点の並べ方：後の施策が依存する数（多いほど先）、次に遅延コストの代理値（高いほど先）
+    for r in ranking:
+        r["dependents"] = sum(1 for a in actions if r["id"] in closure(a.get("id")))
+
     for i in range(len(ranking)):
         for j in range(i + 1, len(ranking)):
             pi, pj = ranking[i]["priority"], ranking[j]["priority"]
-            if pi is not None and pj is not None and pi < pj and ranking[i]["id"] not in closure(ranking[j]["id"]):
+            if pi is None or pj is None or ranking[i]["id"] in closure(ranking[j]["id"]):
+                continue
+            if pi < pj:
                 bad("order", f"施策 {ranking[i]['id']}（優先度 {pi}）が、より高い施策 {ranking[j]['id']}（{pj}）より前にあります。"
                              "依存関係が理由なら depends_on に書いてください", f"actions[{i}]")
+            elif pi == pj and (ranking[i]["dependents"], ranking[i]["cost_of_delay"]) < (ranking[j]["dependents"], ranking[j]["cost_of_delay"]):
+                warn("order-tie", f"施策 {ranking[i]['id']} と {ranking[j]['id']} は優先度が同じ {pi} です。同点のときは、"
+                                  "後の施策が依存する数、次に遅延コストの代理値が大きい方を先に置きます。"
+                                  "別の理由で並べたなら rationale に書いてください", f"actions[{i}]")
 
     # 6. 割ける時間との照合（警告）
     if profile_mode:
@@ -346,17 +394,44 @@ def main(argv: Optional[List[str]] = None) -> int:
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="改善アドバイスの制約違反を検査し、施策の優先度を計算する")
     parser.add_argument("--result", required=True, help="凍結した assessment-result.json")
-    parser.add_argument("--advice", required=True, help="検査する advice.json")
+    parser.add_argument("--advice", help="検査する advice.json（--init では書き出す先）")
     parser.add_argument("--profile", help="context-profile.json（プロファイルなしのモードでは省略）")
     parser.add_argument("--previous-advice", help="前回の advice.json（前回の施策の結果を記録したか確かめる）")
+    parser.add_argument("--show-items", action="store_true", help="問診で示す項目の表を出して終わる")
+    parser.add_argument("--init", action="store_true", help="施策が空の advice.json を --advice に書き出してから検査する")
     args = parser.parse_args(argv)
     try:
         kva_doc, _ = load(KVA_MAP_PATH, "references/kva-map.json ")
         result, result_sha = load(args.result, "assessment-result.json ")
-        advice, _ = load(args.advice, "advice.json ")
+        if result.get("schema") != RESULT_SCHEMA:
+            raise InputError(f"assessment-result.json の schema が {RESULT_SCHEMA} ではありません")
+        if args.show_items:
+            json.dump({"overall_min": ((result.get("summary") or {}).get("overall") or {}).get("min"),
+                       "items": item_table(result)}, sys.stdout, ensure_ascii=False, indent=2)
+            sys.stdout.write("\n")
+            return 0
+        if not args.advice:
+            raise InputError("--advice を指定してください（--show-items のときだけ省略できます）")
         profile, profile_sha = load(args.profile, "context-profile.json ") if args.profile else (None, None)
+        if args.init:
+            if os.path.exists(args.advice):
+                raise InputError(f"{args.advice} は既にあります。上書きしないので、別のパスを指定するか消してください")
+            skeleton = {
+                "schema": ADVICE_SCHEMA,
+                "basis": {"result_sha256": result_sha,
+                          "evidence_sha256": (result.get("basis") or {}).get("evidence_sha256"),
+                          "profile_sha256": profile_sha},
+                "mode": "profile" if profile is not None else "no-profile",
+                "actions": [], "avoid": [], "followup": [], "unverified_assumptions": [], "scoring_questions": [],
+            }
+            with open(args.advice, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(skeleton, f, ensure_ascii=False, indent=2)
+                f.write("\n")
+        advice, _ = load(args.advice, "advice.json ")
         previous, _ = load(args.previous_advice, "前回の advice.json ") if args.previous_advice else (None, None)
         report = check(result, result_sha, advice, profile, profile_sha, kva_doc.get("items") or {}, previous)
+        if args.init:
+            report["init"] = {"advice": args.advice}
     except InputError as e:
         print(f"エラー: {e}", file=sys.stderr)
         return 2

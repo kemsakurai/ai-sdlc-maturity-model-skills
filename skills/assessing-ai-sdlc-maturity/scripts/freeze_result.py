@@ -16,7 +16,8 @@
 #   --out      : 書き出す assessment-result.json のパス
 #
 # 出力には、項目ごとのスコアと、criteria.md から機械的に取り出した「参照する証拠キー」と
-# 「次のレベルの基準文（原文のまま）」を入れる。所見やレポートの文章は入れない
+# 「次のレベルの基準文（原文のまま）」、それらの証拠キーの現在の値（evidence_values）を入れる。
+# 所見やレポートの文章は入れない
 # （改善アドバイス側に採点の物語を持ち込まないため）。
 #
 # 必要なもの: Python 3.8 以上（標準ライブラリのみ）
@@ -146,6 +147,14 @@ def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], cri
         unknown_keys = [x for x in extra.get("evidence_keys") or [] if x not in ev_keys]
         if unknown_keys:
             raise InputError(f"項目 {k} の evidence_keys に、証拠 JSON に無いキーがあります: {', '.join(unknown_keys)}")
+        # 改善アドバイスが成功の判定の閾値を現在の値から決められるよう、参照する証拠キーと
+        # 根拠にしたキーの値だけを写す（収集器の値そのもの。解釈・所見は入れない）
+        ev = evidence.get("evidence") or {}
+        evidence_values = {
+            x: (ev.get(x) or {}).get("value")
+            for x in list(dict.fromkeys(c["reference_keys"] + (extra.get("evidence_keys") or [])))
+            if x in ev
+        }
         items[k] = {
             "name": c["name"],
             "score": s,
@@ -154,6 +163,7 @@ def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], cri
             "current_criterion": c["levels"].get(s) if status == "scored" else None,
             "next_level": next_level,
             "evidence_keys": extra.get("evidence_keys") or [],
+            "evidence_values": evidence_values,
             "na_reason": extra.get("na_reason"),
             "pending_reason": extra.get("pending_reason"),
             "external": extra.get("external"),

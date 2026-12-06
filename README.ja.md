@@ -154,7 +154,8 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 │   │   │   └── check_advice.py      # 候補の項目・順序の計算と助言の制約検査
 │   │   └── templates/
 │   │       ├── context-profile.template.json
-│   │       └── advice.template.md   # 助言の文書の雛形
+│   │       ├── advice.template.md   # 助言の文書の雛形
+│   │       └── action-issue.template.md  # 施策を Issue にするときの雛形
 │   └── assessing-ai-sdlc-maturity/
 │       ├── SKILL.md              # スキル本体（手順）
 │       ├── criteria.md           # 判定基準シート

@@ -11,6 +11,7 @@
     "capacity_hours_per_week": {"value": null, "source": "unknown", "origin": null},
     "horizon": {"value": null, "source": "unknown", "origin": null},
     "deprioritized_items": {"value": [], "source": "unknown", "origin": null},
+    "observed_problems": {"value": [], "source": "unknown", "origin": null},
     "production_users": {"value": null, "source": "unknown", "origin": null},
     "cost_constraints": {"value": null, "source": "unknown", "origin": null},
     "data_constraints": {"value": null, "source": "unknown", "origin": null},

@@ -65,6 +65,7 @@ check_json "凍結: 次のレベルの基準文を原文のまま入れる" "$WO
 check_json "凍結: 保留は集計から外して一覧にする" "$WORK/result.json" '.summary.pending_items == ["H"] and .summary.na_items == ["M"] and .summary.overall.count == 14 and .summary.overall.min == 2'
 check_json "凍結: 所見・平均を入れない" "$WORK/result.json" '(tostring | test("findings|所見|mean") | not)'
 check_json "凍結: 未取得キーを一覧にする" "$WORK/result.json" '.uncollected_keys == ["m.user_research_issues_count"]'
+check_json "凍結: 参照する証拠キーの現在の値を写す" "$WORK/result.json" '.items.G.evidence_values == {"g.monitoring_configured": true, "g.incident_labeled_issues_count": 2} and .items.A.evidence_values == {}'
 
 expect_freeze_fail() {
   local desc="$1"; shift
@@ -138,7 +139,9 @@ expect_ok "制約を守った助言は終了コード 0" "$WORK/advice.json" "$W
 check_json "検査: 違反なし" "$WORK/check.out" '.ok == true and .violations == []'
 check_json "検査: 候補は目指す状態が現在より上の項目だけ" "$WORK/check.out" '(.candidates | keys) == ["C", "G"]'
 check_json "検査: 遅延コストの代理値（価値 2 + 最小値 1）" "$WORK/check.out" '.candidates.G.cost_of_delay == 3 and .candidates.C.cost_of_delay == 2'
-check_json "検査: 優先度は遅延コストの代理値 ÷ 規模" "$WORK/check.out" '.ranking == [{"id":"1","cost_of_delay":3,"size":"S","priority":3},{"id":"2","cost_of_delay":2,"size":"S","priority":2}]'
+check_json "検査: 優先度は遅延コストの代理値 ÷ 規模" "$WORK/check.out" '.ranking == [{"id":"1","cost_of_delay":3,"size":"S","priority":3,"dependents":0},{"id":"2","cost_of_delay":2,"size":"S","priority":2,"dependents":0}]'
+check_json "検査: 候補に現在の証拠の値を付ける" "$WORK/check.out" '.candidates.G.current_values["g.incident_labeled_issues_count"] == 2'
+check_json "検査: 閾値のある成功の判定は警告しない" "$WORK/check.out" '(any(.warnings[]; .rule == "success-threshold") | not)'
 check_json "検査: 時間の予算を計算する" "$WORK/check.out" '.meta.hours_budget > 15 and .meta.hours_planned_upper_bound == 8 and (any(.warnings[]; .rule == "capacity") | not)'
 
 # expect_violation <説明> <期待するルール名> <advice を変える jq 式> [プロファイル（"none" で渡さない）]
@@ -210,6 +213,43 @@ check_json "検査: 推測の目指す状態は使わず警告する" "$WORK/che
 jq '.actions[0].evidence_keys = ["f.deploy_runs"] | .actions[0].success_measure = "f.deploy_runs.deploy.yml.success >= 5"' "$WORK/advice.json" > "$WORK/warn.json"
 expect_ok "参照キー外の証拠キーは違反にしない" "$WORK/warn.json" "$WORK/profile.json"
 check_json "検査: 参照キー外の証拠キーは警告にする" "$WORK/check.out" 'any(.warnings[]; .rule == "evidence-keys")'
+
+# 成功の判定に閾値（数値か比較の式）が無ければ警告（違反ではない）
+jq '.actions[0].success_measure = "g.incident_labeled_issues_count のすべてで本文が空でない"' "$WORK/advice.json" > "$WORK/nothreshold.json"
+expect_ok "閾値の無い成功の判定は違反にしない" "$WORK/nothreshold.json" "$WORK/profile.json"
+check_json "検査: 閾値の無い成功の判定は警告にする" "$WORK/check.out" 'any(.warnings[]; .rule == "success-threshold")'
+
+# 観測された問題の申告は遅延コストの代理値に 1 足す
+jq '.answers.observed_problems = {value: [{item: "C", problem: "ADR の番号が重複した"}], source: "declared", origin: "問診"}' "$WORK/profile.json" > "$WORK/profile-obs.json"
+jq --arg p "$(sha256 "$WORK/profile-obs.json")" '.basis.profile_sha256 = $p | .actions |= [.[1], .[0]]' "$WORK/advice.json" > "$WORK/adv-obs.json"
+expect_ok "観測された問題のある項目を先に置ける" "$WORK/adv-obs.json" "$WORK/profile-obs.json"
+check_json "検査: 観測された問題で遅延コストの代理値が上がる" "$WORK/check.out" '.candidates.C.observed == 1 and .candidates.C.cost_of_delay == 3 and (.candidates.C.why | test("観測"))'
+jq '.answers.observed_problems.source = "inferred"' "$WORK/profile-obs.json" > "$WORK/profile-obs-inf.json"
+jq --arg p "$(sha256 "$WORK/profile-obs-inf.json")" '.basis.profile_sha256 = $p' "$WORK/advice.json" > "$WORK/adv-obs-inf.json"
+run_check "$WORK/adv-obs-inf.json" "$WORK/profile-obs-inf.json"
+check_json "検査: 推測の観測された問題は計算に使わない" "$WORK/check.out" '.candidates.C.observed == 0'
+
+# 同点の並び：依存される施策を後に置いたら警告（違反ではない）
+jq '.actions[1].target_items = ["G"] | .actions[1].evidence_keys = ["g.monitoring_configured"] | .actions[1].success_measure = "g.monitoring_configured == true"
+    | .actions += [(.actions[0] | .id = "3" | .depends_on = ["2"])]' "$WORK/advice.json" > "$WORK/tie.json"
+expect_ok "同点の並びは違反にしない" "$WORK/tie.json" "$WORK/profile.json"
+check_json "検査: 同点で依存される施策が後なら警告する" "$WORK/check.out" 'any(.warnings[]; .rule == "order-tie") and (.ranking[1].dependents == 1)'
+
+# 項目の表（問診の前に示す）
+"$PY" "$CHECK" --result "$WORK/result.json" --show-items > "$WORK/items.out"
+if [ "$?" = "0" ]; then pass "項目の表: 終了コード 0"; else fail "項目の表: 終了コード 0"; fi
+check_json "項目の表: 名前・現在の点・次の基準文・最小値の印・現在の値" "$WORK/items.out" \
+  '(.items | length) == 16 and (.items[] | select(.item == "G") | .overall_min == true and .score == 2 and (.next_criterion | test("ログ")) and .current_values["g.incident_labeled_issues_count"] == 2 and (.name | length) > 0)'
+
+# 雛形の書き出し（--init）
+"$PY" "$CHECK" --result "$WORK/result.json" --advice "$WORK/init.json" --profile "$WORK/profile.json" --init > "$WORK/init.out"
+if [ "$?" = "0" ]; then pass "雛形: 終了コード 0"; else fail "雛形: 終了コード 0"; sed 's/^/     /' "$WORK/init.out" | head; fi
+check_json "雛形: ハッシュを埋め、施策は空" "$WORK/init.json" ".basis.result_sha256 == \"$RESULT_SHA\" and .basis.profile_sha256 == \"$PROFILE_SHA\" and .mode == \"profile\" and .actions == [] and .avoid == []"
+check_json "雛形: 続けて検査し、候補を返す" "$WORK/init.out" '.ok == true and (.candidates | keys) == ["C", "G"] and .init.advice != null'
+"$PY" "$CHECK" --result "$WORK/result.json" --advice "$WORK/init.json" --init > /dev/null 2>&1
+if [ "$?" = "2" ]; then pass "雛形: 既にあるファイルは上書きしない（終了コード 2）"; else fail "雛形: 既にあるファイルは上書きしない（終了コード 2）"; fi
+"$PY" "$CHECK" --result "$WORK/result.json" --advice "$WORK/init-noprof.json" --init > "$WORK/init.out"
+check_json "雛形: プロファイルなしなら no-profile" "$WORK/init-noprof.json" '.mode == "no-profile" and .basis.profile_sha256 == null'
 
 # 前回の助言の結果の記録（followup）
 jq '.followup = [
