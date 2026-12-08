@@ -61,7 +61,7 @@ A〜P の 16 項目すべてに次のどれかを書く。項目を省略して�
 | --- | --- | --- |
 | `gh_run_list` | `gh run list` の conclusion を数えた | `conclusions` の `success` と `failure` の合計が 1 以上（`skipped`・`action_required` だけは未運用。検査の CI は `failure` もゲートが動いた実績として数える）。F（デプロイ）だけは `success` が 1 以上要る（失敗ばかりのデプロイは「存在のみ」） |
 | `pr_status` | Actions の結果が取れず、マージ済み PR の `status:success`/`status:failure` を数えた（代替証拠） | 同上。これだけで支えた項目は、評価の限界に代替証拠である旨を書く |
-| `evidence_key` | 証拠 JSON の運用実績キーを使った | (1) その項目自身のキー（項目 E なら `e.` で始まる。ほかの項目の実績では上げない）、(2) 窓の中の実績を数えるキー（名前が `_window` で終わるキーと `f.deploy_runs`・`g.incident_labeled_issues_count`・`m.user_research_issues_count`。存在を示すキーやラベルの延べ数は数えない）、(3) `--evidence` を渡したときは値に実績があること（`null` でなく、数値は 1 以上、配列は空でない、`count` を持つ値は `count` が 1 以上、`f.deploy_runs` は全ワークフローの合計が上の `gh_run_list` と同じ条件）。`--evidence` を渡さないと (3) は確かめられないので、検算では必ず渡す |
+| `evidence_key` | 証拠 JSON の運用実績キーを使った | (1) その項目自身のキー（項目 E なら `e.` で始まる。ほかの項目の実績では上げない）、(2) 窓の中の実績を数えるキー（名前に `_window` を含むキー（`n.retro_prs_window_count` を含む）と `f.deploy_runs`・`g.incident_labeled_issues_count`・`m.user_research_issues_count`。存在を示すキーやラベルの延べ数は数えない）、(3) `--evidence` を渡したときは値に実績があること（`null` でなく、数値は 1 以上、配列は空でない、`count` を持つ値は `count` が 1 以上（`l.ai_pr_stats_window` は加えて `ai_authored`・`ai_reviewed`・`human_approved_after_ai_review` の合計、`l.pr_review_stats_window` は `with_review` が 1 以上）、`f.deploy_runs` は全ワークフローの合計が上の `gh_run_list` と同じ条件）。`--evidence` を渡さないと (3) は確かめられないので、検算では必ず渡す |
 
 `conclusions` の値は 0 以上の数値にする。`conclusions` が無い・空の `gh_run_list`・`pr_status` は実績として数えない。
 

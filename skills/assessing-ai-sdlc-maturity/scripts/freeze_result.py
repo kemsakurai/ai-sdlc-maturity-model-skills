@@ -118,7 +118,9 @@ def normalize(raw: Any) -> Dict[str, Any]:
     return out
 
 
-def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], criteria: Dict[str, Any]) -> Dict[str, Any]:
+def freeze(
+    scores_raw: Any, evidence_path: str, items_extra: Optional[Dict[str, Any]], criteria: Dict[str, Any]
+) -> Dict[str, Any]:
     """凍結した採点結果の辞書を作る。"""
     with open(evidence_path, "rb") as f:
         evidence_bytes = f.read()
@@ -151,9 +153,6 @@ def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], cri
         next_level = None
         if status == "scored" and s < 5:
             next_level = {"level": s + 1, "criterion": c["levels"].get(s + 1)}
-        unknown_keys = [x for x in extra.get("evidence_keys") or [] if x not in ev_keys]
-        if unknown_keys:
-            raise InputError(f"項目 {k} の evidence_keys に、証拠 JSON に無いキーがあります: {', '.join(unknown_keys)}")
         # 改善アドバイスが成功の判定の閾値を現在の値から決められるよう、参照する証拠キーと
         # 根拠にしたキーの値だけを写す（収集器の値そのもの。解釈・所見は入れない）
         ev = evidence.get("evidence") or {}

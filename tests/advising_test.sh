@@ -84,6 +84,11 @@ expect_freeze_fail "配列でない evidence_keys を拒否（例外で落ちな
 if grep -q "Traceback" "$WORK/freeze.err"; then fail "凍結: 書式の誤りでスタックトレースを出さない"; else pass "凍結: 書式の誤りでスタックトレースを出さない"; fi
 printf '%s\n' '{"Z": {}}' > "$WORK/bad-item-key.json"
 expect_freeze_fail "A〜P 以外の項目の補足を拒否" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/bad-item-key.json"
+printf '%s\n' '{"A": {"operational_evidence": [{"type": "gh_run_list", "ref": "ci.yml", "conclusions": {"success": -1}}]}}' > "$WORK/bad-ops.json"
+expect_freeze_fail "運用証拠の要素の書式の誤り（負の件数）を拒否" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/bad-ops.json"
+printf '%s\n' '{"G": {"external": "問いかけ未実施"}, "H": {"pending_reason": "ラベルの取得に失敗", "external": "未回答"}}' > "$WORK/ext-items.json"
+"$PY" "$FREEZE" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/ext-items.json" --out "$WORK/ext-result.json" > /dev/null
+check_json "凍結: 外部運用の確認状態（問いかけ未実施・未回答）をそのまま写す" "$WORK/ext-result.json" '.items.G.external == "問いかけ未実施" and .items.H.external == "未回答"'
 printf '%s\n' '{"A":3}' > "$WORK/short.json"
 expect_freeze_fail "項目の欠けたスコアを拒否" --scores "$WORK/short.json" --evidence "$WORK/evidence.json"
 

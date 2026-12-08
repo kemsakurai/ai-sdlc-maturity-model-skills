@@ -247,6 +247,31 @@ check_json "保留: 保留と N/A だけの軸（L 保留・M N/A）は null で
 OUT="$(verify --scores-json '[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]')"
 check_json "保留: 全 16 項目が保留でも処理し、全体は null" "$OUT" '.scores.overall.count == 0 and .scores.overall.min == null and (.scores.pending_items | length) == 16'
 
+# 4e. 再レビューの指摘（末尾でない _window・PR 件数だけの L・conclusions の欠け・証拠 JSON に無いキー）
+SC_RE='{"A":2,"B":2,"C":2,"D":2,"E":3,"F":2,"G":2,"H":2,"I":3,"J":3,"K":2,"L":3,"M":2,"N":3,"O":2,"P":2}'
+cat > "$WORK/re_evidence.json" <<'JSON'
+{"evidence": {
+  "n.retro_prs_window_count": {"value": 6, "limit": null},
+  "l.ai_pr_stats_window": {"value": {"count": 10, "ai_authored": 0, "ai_reviewed": 0, "human_approved_after_ai_review": 0}, "limit": 500}
+}}
+JSON
+cat > "$WORK/re_items.json" <<'JSON'
+{
+  "N": {"operational_evidence": [{"type": "evidence_key", "ref": "n.retro_prs_window_count"}]},
+  "L": {"operational_evidence": [{"type": "evidence_key", "ref": "l.ai_pr_stats_window"}]},
+  "E": {"operational_evidence": [{"type": "gh_run_list", "ref": "test.yml"}]},
+  "I": {"operational_evidence": [{"type": "gh_run_list", "ref": "hooks.yml", "conclusions": {}}]},
+  "J": {"operational_evidence": [{"type": "evidence_key", "ref": "j.no_such_window"}]}
+}
+JSON
+OUT="$(verify --scores-json "$SC_RE" --items "$WORK/re_items.json" --evidence "$WORK/re_evidence.json")"
+check_json "運用証拠: 末尾でない _window（n.retro_prs_window_count）も窓内の実績として数える" "$OUT" '[.item_checks.warnings[] | select(.item == "N")] == []'
+check_json "運用証拠: PR はあっても AI の関与が 0 件の l.ai_pr_stats_window は不足" "$OUT" '.item_checks.warnings[] | select(.item == "L" and .code == "operational-evidence-insufficient") | .reasons[0] | test("PR の件数だけでは")'
+check_json "運用証拠: conclusions の無い・空の gh_run_list は不足" "$OUT" '([.item_checks.warnings[] | select(.item == "E" or .item == "I") | .code] == ["operational-evidence-insufficient","operational-evidence-insufficient"])'
+check_json "運用証拠: 証拠 JSON に無いキーは不足" "$OUT" '.item_checks.warnings[] | select(.item == "J") | .reasons[0] | test("証拠 JSON にありません")'
+printf '%s\n' '{"H": {"operational_evidence": [{"type": "screenshot", "ref": "x"}]}}' > "$WORK/bad_type_pending.json"
+expect_fail "運用証拠: 保留の項目でも未知の type を拒否（書式検査はスコアによらない）" --scores-json '{"A":2,"B":2,"C":2,"D":2,"E":2,"F":2,"G":2,"H":null,"I":2,"J":2,"K":2,"L":2,"M":2,"N":2,"O":2,"P":2}' --items "$WORK/bad_type_pending.json"
+
 # 5. 再採点の一致度（score_agreement.py）
 printf '%s\n' '{"model":"model-x","scores":[3,2,3,4,4,3,2,4,4,3,2,3,2,4,2,3]}' > "$WORK/run1.json"
 printf '%s\n' '[3,2,3,4,4,3,2,4,4,3,2,3,2,4,2,3]' > "$WORK/run2.json"

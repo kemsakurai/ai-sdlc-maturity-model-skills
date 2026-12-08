@@ -10,7 +10,7 @@
 
 - `verify_assessment.py --items <items.json>`：項目ごとの補足（`freeze_result.py --items` と同じファイル）を検査し、`item_checks.warnings` に出す。レベル 3 以上の運用証拠の欠落・不足（存在だけのキー、`skipped`・`action_required` のみ、未取得のキー）・代替証拠（PR ステータスのみ）、M≥3・L≥4・O≥3 の 3 要素（出どころ・対象期間・判定）の欠けと廃止済み指標、外部運用の確認状態の欠け、保留・N/A の理由の欠けを警告する。`--items` を省略しても補足が無いものとして検査する。警告では終了コードを変えない。
 - `items.json` の欄 `operational_evidence`（`gh_run_list`・`pr_status`・`evidence_key`）と `qualitative`（`source`・`period`・`judgement`・`retired`）。`external` に `未回答`・`問いかけ未実施` を加えた（非対話の実行を警告にしない）。
-  - `evidence_key` は、その項目自身の窓内の実績キー（`_window` で終わるキーと `f.deploy_runs`・`g.incident_labeled_issues_count`・`m.user_research_issues_count`）だけを数え、証拠 JSON の値が 0・空・`skipped` だけのときは不足とする（ほかの項目のキーや値 0 のキーで警告を消せないようにするため）。F（デプロイ）は `success` が 1 件以上要る。
+  - `evidence_key` は、その項目自身の窓内の実績キー（名前に `_window` を含むキーと `f.deploy_runs`・`g.incident_labeled_issues_count`・`m.user_research_issues_count`）だけを数え、証拠 JSON の値が 0・空・`skipped` だけのとき、`l.ai_pr_stats_window`・`l.pr_review_stats_window` で PR はあっても AI の関与・レビューが 0 件のときは不足とする（ほかの項目のキーや値 0 のキーで警告を消せないようにするため）。F（デプロイ）は `success` が 1 件以上要る。
   - `retired`（廃止済みのゲート・指標）は M・L・O に限らず、レベル 3 以上の全項目で警告する。
   - 書式の誤り（欄の型の違い・負の件数など）はエラーにし、`freeze_result.py` も同じ書式検査を通す。
 - `references/item-notes.md`：`scores.json` と `items.json` の書式、保留の集計規則、警告の意味と対処。

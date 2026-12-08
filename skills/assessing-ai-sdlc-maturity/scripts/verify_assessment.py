@@ -175,17 +175,22 @@ def _text(v: Any) -> bool:
     return isinstance(v, str) and v.strip() != ""
 
 
-# 集計期間（窓）の中の運用実績を表す証拠キー。名前が `_window` で終わるキーと、
-# 窓の中だけを数える `created:>=`・`merged:>=` 検索や Actions の実行結果のキー（references/evidence-keys.md「窓」）。
-# 名前の部分一致では判定しない（ラベルの延べ数のような、窓で区切らない件数を誤って数えないため）。
+# 集計期間（窓）の中の運用実績を表す証拠キー。名前に `_window` を含むキー（`n.retro_prs_window_count` のように
+# 末尾でないものもある）と、窓の中だけを数える `created:>=` 検索や Actions の実行結果のキー（references/evidence-keys.md「窓」）。
+# ラベルの延べ数のような、窓で区切らない件数は数えない。
 WINDOWED_KEYS = {"f.deploy_runs", "g.incident_labeled_issues_count", "m.user_research_issues_count"}
+# PR 件数（count）だけでは実績にならず、内訳の件数が要るキー（PR があっても AI の関与やレビューが 0 なら実績ではない）
+ACTIVITY_FIELDS = {
+    "l.ai_pr_stats_window": ["ai_authored", "ai_reviewed", "human_approved_after_ai_review"],
+    "l.pr_review_stats_window": ["with_review"],
+}
 # success が 1 件以上要る項目（デプロイは失敗ばかりでも「存在のみ」。evidence-keys.md の f.deploy_runs）
 SUCCESS_REQUIRED_ITEMS = {"F"}
 
 
 def _is_operational_key(key: str) -> bool:
     """集計期間内の運用実績を表す証拠キーなら True。存在を示すだけのキーや、窓で区切らない件数は False。"""
-    return key.endswith("_window") or key in WINDOWED_KEYS
+    return "_window" in key or key in WINDOWED_KEYS
 
 
 def _run_counts(conclusions: Dict[str, Any]) -> Dict[str, float]:
@@ -220,6 +225,9 @@ def _key_activity(ev: Dict[str, Any], key: str, item: str) -> Optional[str]:
     if isinstance(v, dict):
         if (_num(v.get("count")) or 0) <= 0:
             return f"証拠キー {key} の count が 0 件です"
+        fields = ACTIVITY_FIELDS.get(key)
+        if fields and sum((_num(v.get(f)) or 0) for f in fields) <= 0:
+            return f"証拠キー {key} の {'・'.join(fields)} が 0 件です（PR の件数だけでは実績にならない）"
         return None
     if isinstance(v, list):
         return None if v else f"証拠キー {key} が空です"
@@ -229,19 +237,24 @@ def _key_activity(ev: Dict[str, Any], key: str, item: str) -> Optional[str]:
     return None
 
 
-def _check_operational_entry(entry: Any, item: str, where: str, ev: Optional[Dict[str, Any]]) -> Optional[str]:
-    """運用証拠 1 件を調べ、運用実績として足りなければ理由を返す（足りれば None）。形式の誤りは InputError。"""
+def _validate_operational_entry(entry: Any, where: str) -> None:
+    """運用証拠 1 件の書式を検査する。誤りは InputError。"""
     if not isinstance(entry, dict) or entry.get("type") not in OPERATIONAL_TYPES:
         raise InputError(f"{where}: type は {' / '.join(OPERATIONAL_TYPES)} のいずれかにしてください")
     if not _text(entry.get("ref")):
         raise InputError(f"{where}: ref（ワークフロー名・検索条件・証拠キー）を書いてください")
-    ref = entry["ref"]
     conclusions = entry.get("conclusions")
     if conclusions is not None:
         if not isinstance(conclusions, dict):
             raise InputError(f"{where}: conclusions は conclusion ごとの件数のオブジェクトにしてください")
         if any(_num(c) is None or c < 0 for c in conclusions.values()):
             raise InputError(f"{where}: conclusions の値は 0 以上の件数（数値）にしてください")
+
+
+def _check_operational_entry(entry: Dict[str, Any], item: str, ev: Optional[Dict[str, Any]]) -> Optional[str]:
+    """書式検査済みの運用証拠 1 件を調べ、運用実績として足りなければ理由を返す（足りれば None）。"""
+    ref = entry["ref"]
+    conclusions = entry.get("conclusions")
     if entry["type"] == "evidence_key":
         if not ref.startswith(f"{item.lower()}."):
             return f"証拠キー {ref} は項目 {item} の証拠キーではありません（ほかの項目の実績では上げない）"
@@ -298,7 +311,9 @@ def validate_items_format(items_raw: Any, ev: Optional[Dict[str, Any]] = None) -
             )
         for field in ("na_reason", "pending_reason"):
             _optional(extra, field, str, "文字列", k)
-        _optional(extra, "operational_evidence", list, "配列", k)
+        ops = _optional(extra, "operational_evidence", list, "配列", k)
+        for i, entry in enumerate(ops or []):
+            _validate_operational_entry(entry, f"項目 {k} の operational_evidence[{i}]")
         q = _optional(extra, "qualitative", dict, "オブジェクト", k)
         if q is not None and q.get("retired") is not None and not isinstance(q.get("retired"), bool):
             raise InputError(f"項目 {k} の qualitative.retired は true / false にしてください")
@@ -349,9 +364,7 @@ def check_items(scores: Dict[str, Score], items_raw: Any, ev: Optional[Dict[str,
 
         ops = extra.get("operational_evidence")
         ops = [] if ops is None else ops
-        reasons = [
-            _check_operational_entry(e, k, f"項目 {k} の operational_evidence[{i}]", ev) for i, e in enumerate(ops)
-        ]
+        reasons = [_check_operational_entry(e, k, ev) for e in ops]
         if s >= 3:
             sufficient = [e for e, r in zip(ops, reasons) if r is None]
             if not ops:
