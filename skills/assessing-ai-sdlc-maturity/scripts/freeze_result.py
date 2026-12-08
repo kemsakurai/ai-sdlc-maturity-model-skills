@@ -35,7 +35,13 @@ import sys
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from verify_assessment import KEYS16, InputError, check_evidence, summarize_scores  # noqa: E402
+from verify_assessment import (  # noqa: E402
+    KEYS16,
+    InputError,
+    check_evidence,
+    summarize_scores,
+    validate_items_format,
+)
 
 SCHEMA = "ai-sdlc-assessment-result/1"
 CRITERIA_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "criteria.md")
@@ -121,6 +127,8 @@ def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], cri
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise InputError(f"証拠 JSON ファイルが正しい JSON ではありません: {evidence_path}") from None
     checks = check_evidence(evidence)
+    # 検算（verify_assessment.py --items）と同じ書式検査を通す。通らない補足は凍結しない
+    items_extra = validate_items_format(items_extra, evidence.get("evidence") or {})
     header = evidence.get("header") or {}
 
     if major_minor(header.get("criteria_version")) != major_minor(criteria["version"]):
@@ -137,7 +145,7 @@ def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], cri
     items: Dict[str, Any] = {}
     for k in KEYS16:
         c = criteria["items"][k]
-        extra = items_extra.get(k) or {}
+        extra = items_extra.get(k, {})
         s = scores[k]
         status = "pending" if s is None else ("na" if s == "N/A" else "scored")
         next_level = None
@@ -205,7 +213,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         criteria = parse_criteria(args.criteria)
         if not os.path.isfile(args.evidence):
             raise InputError(f"証拠 JSON ファイルが見つかりません: {args.evidence}")
-        items_extra = load_json(args.items, "項目の補足ファイル") if args.items else {}
+        items_extra = load_json(args.items, "項目の補足ファイル") if args.items else None
         result = freeze(load_json(args.scores, "スコアファイル"), args.evidence, items_extra, criteria)
     except InputError as e:
         print(f"エラー: {e}", file=sys.stderr)
