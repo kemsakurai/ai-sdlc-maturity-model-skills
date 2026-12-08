@@ -7,17 +7,22 @@
 # Copyright (c) 2026 kemsakurai
 #
 # 使い方:
-#   python3 verify_assessment.py [--scores <scores.json> | --scores-json '<json>'] [--evidence <evidence.json>]
+#   python3 verify_assessment.py [--scores <scores.json> | --scores-json '<json>'] [--items <items.json>] [--evidence <evidence.json>]
 #   （Windows では `py -3 verify_assessment.py ...` または `python verify_assessment.py ...`）
 #
-#   --scores / --scores-json : A〜P の 16 項目のスコア（-1〜5 の整数または "N/A"）
+#   --scores / --scores-json : A〜P の 16 項目のスコア（-1〜5 の整数・"N/A"（適用不能）・null（保留））
 #     オブジェクト形式 {"A":3,"B":2,...,"P":3} または 16 要素の配列形式 [3,2,3,...,3] を受け付ける。
+#   --items : 項目ごとの補足（freeze_result.py の --items と同じファイル）。スコアを渡したときだけ使える。
+#     運用証拠の参照・質的条件の 3 要素・外部運用の確認状態を検査し、欠けや不整合を item_checks.warnings に出す。
+#     省略しても検査はする（補足が無いものとして、レベル 3 以上の項目などを警告する）。
 #   --evidence : 証拠収集スクリプト（collect_evidence.py）が出力した証拠 JSON ファイル。
 #     未取得キー（value == null）、取得上限到達（value >= limit）、件数の矛盾を検出する。
 #
 # 必要なもの: Python 3.8 以上（標準ライブラリのみ。jq・awk は不要）
 #
 # 集計は順序尺度（-1〜5）として扱い、中央値と最小値だけを出す。平均は順序尺度では意味を持たないため出さない。
+# N/A（適用不能）と保留（未確認。null）はどちらも集計から外すが、別の一覧に分ける。保留があるときの最小値は
+# 確定した項目だけの最小値で、保留の項目が確定すると下がりうる（overall.provisional が true）。
 # =============================================================================
 """AI-SDLC 成熟度アセスメントのスコア集計・検算と証拠 JSON の検査を行う。"""
 
@@ -36,7 +41,17 @@ AXES = [
     ("事業インパクト・革新", ["N", "O", "P"]),
 ]
 
-Score = Union[int, str]
+# 保留は None（JSON の null）
+Score = Union[int, str, None]
+
+# 質的条件の手動確認が要る項目と、その下限のレベル（criteria.md「手動確認が必要な質的条件の証拠形式」）
+QUALITATIVE_THRESHOLDS = {"M": 3, "L": 4, "O": 3}
+QUALITATIVE_ELEMENTS = [("source", "出どころ"), ("period", "対象期間"), ("judgement", "判定")]
+# 外部運用を尋ねる項目（SKILL.md 手順 3「外部運用の確認」）と、その確認状態
+EXTERNAL_ITEMS = list("GHMNOP")
+EXTERNAL_STATUSES = ["申告あり", "申告なし", "未回答", "問いかけ未実施"]
+# 運用証拠の種類。gh_run_list と pr_status は conclusion ごとの件数（conclusions）を持つ
+OPERATIONAL_TYPES = ["gh_run_list", "pr_status", "evidence_key"]
 
 
 class InputError(Exception):
@@ -44,8 +59,8 @@ class InputError(Exception):
 
 
 def is_valid_score(v: Any) -> bool:
-    """-1〜5 の整数、または "N/A" なら True。"""
-    if v == "N/A":
+    """-1〜5 の整数、"N/A"（適用不能）、None（保留）なら True。"""
+    if v is None or v == "N/A":
         return True
     if isinstance(v, bool):
         return False
@@ -87,44 +102,57 @@ def normalize_scores(raw: Any) -> Dict[str, Score]:
 
     missing = [k for k in KEYS16 if k not in items]
     if missing:
-        raise InputError(f"不足している項目があります: {', '.join(missing)}")
+        raise InputError(f"不足している項目があります（保留は null で書いてください）: {', '.join(missing)}")
     invalid = [k for k in KEYS16 if not is_valid_score(items[k])]
     if invalid:
-        raise InputError(f'不正なスコア値があります（-1〜5 の整数または "N/A"）: {", ".join(invalid)}')
+        raise InputError(f'不正なスコア値があります（-1〜5 の整数・"N/A"・null（保留））: {", ".join(invalid)}')
     return {k: normalize_number(items[k]) for k in KEYS16}
 
 
 def summarize_scores(raw: Any) -> Dict[str, Any]:
-    """16 項目のスコアから全体・軸別の中央値と最小値（階層準拠）を求める。"""
+    """16 項目のスコアから全体・軸別の中央値と最小値（階層準拠）を求める。
+
+    N/A（適用不能）と保留（None）は集計から外し、na_items と pending_items に分けて返す。
+    確定した項目が 1 件も無い集計（全体・軸）は、保留を含めば None（未確定）、N/A だけなら "N/A" にする。
+    """
     items = normalize_scores(raw)
     na_items = [k for k in KEYS16 if items[k] == "N/A"]
-    valid_keys = [k for k in KEYS16 if items[k] != "N/A"]
+    pending_items = [k for k in KEYS16 if items[k] is None]
+    if len(na_items) == len(KEYS16):
+        raise InputError("N/A 以外の項目が 0 件です")
+    valid_keys = [k for k in KEYS16 if k not in na_items and k not in pending_items]
     vals = [items[k] for k in valid_keys]
-    if not vals:
-        raise InputError("N/A 以外の有効な項目が 0 件です")
 
-    min_val = min(vals)
+    min_val = min(vals) if vals else None
     axes = []
     for name, axis_keys in AXES:
-        av = [items[k] for k in axis_keys if items[k] != "N/A"]
+        av = [items[k] for k in axis_keys if k in valid_keys]
+        axis_pending = [k for k in axis_keys if k in pending_items]
+        empty: Any = None if axis_pending else "N/A"
         axes.append(
             {
                 "name": name,
                 "items": axis_keys,
-                "na_items": [k for k in axis_keys if items[k] == "N/A"],
-                "min": min(av) if av else "N/A",
-                "median": median(av),
+                "na_items": [k for k in axis_keys if k in na_items],
+                "pending_items": axis_pending,
+                "min": min(av) if av else empty,
+                "median": median(av) if av else empty,
+                "provisional": bool(axis_pending),
             }
         )
     return {
         "valid": True,
         "items": items,
         "na_items": na_items,
+        "pending_items": pending_items,
         "overall": {
             "count": len(vals),
-            "median": median(vals),
+            "pending_count": len(pending_items),
+            "median": median(vals) if vals else None,
             "min": min_val,
             "min_items": [k for k in valid_keys if items[k] == min_val],
+            # 保留が確定すると最小値は下がりうるので、確定値として扱わない
+            "provisional": bool(pending_items),
         },
         "axes": axes,
     }
@@ -140,6 +168,145 @@ def _num(v: Any) -> Optional[float]:
 def _value(ev: Dict[str, Any], key: str) -> Any:
     entry = ev.get(key)
     return entry.get("value") if isinstance(entry, dict) else None
+
+
+def _text(v: Any) -> bool:
+    """空でない文字列なら True。"""
+    return isinstance(v, str) and v.strip() != ""
+
+
+def _is_operational_key(key: str) -> bool:
+    """集計期間内の運用実績を表す証拠キー（`_window` や `runs` を含む）なら True。存在を示すだけのキーは False。"""
+    return "_window" in key or "runs" in key
+
+
+def _check_operational_entry(entry: Any, where: str, ev: Optional[Dict[str, Any]]) -> Optional[str]:
+    """運用証拠 1 件を調べ、運用実績として足りなければ理由を返す（足りれば None）。形式の誤りは InputError。"""
+    if not isinstance(entry, dict) or entry.get("type") not in OPERATIONAL_TYPES:
+        raise InputError(f"{where}: type は {' / '.join(OPERATIONAL_TYPES)} のいずれかにしてください")
+    if not _text(entry.get("ref")):
+        raise InputError(f"{where}: ref（ワークフロー名・検索条件・証拠キー）を書いてください")
+    ref = entry["ref"]
+    if entry["type"] == "evidence_key":
+        if ev is not None and ref not in ev:
+            return f"証拠キー {ref} が証拠 JSON にありません"
+        if not _is_operational_key(ref):
+            return f"証拠キー {ref} は存在を示すだけで、集計期間内の運用実績ではありません"
+        if ev is not None and _value(ev, ref) is None:
+            return f"証拠キー {ref} は未取得（null）です"
+        return None
+    conclusions = entry.get("conclusions")
+    if not isinstance(conclusions, dict) or not conclusions:
+        return f"{ref} の conclusion ごとの件数（conclusions）がありません"
+    if any(_num(c) is None for c in conclusions.values()):
+        raise InputError(f"{where}: conclusions の値は件数（数値）にしてください")
+    ran = (_num(conclusions.get("success")) or 0) + (_num(conclusions.get("failure")) or 0)
+    if ran <= 0:
+        return f"{ref} は success・failure が 0 件です（{', '.join(sorted(conclusions))} のみは未運用）"
+    return None
+
+
+def check_items(scores: Dict[str, Score], items_raw: Any, ev: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """項目ごとの補足（items.json）を、スコアに照らして検査する。欠けや不整合は警告として返す。
+
+    - レベル 3 以上：運用証拠（operational_evidence）の参照があり、うち 1 件以上が集計期間内の実績を示すこと
+    - M≥3・L≥4・O≥3：質的条件（qualitative）の出どころ・対象期間・判定の 3 要素がそろい、廃止済み指標でないこと
+    - G・H・M・N・O・P のうち N/A でなく 0 以下または保留：外部運用の確認状態（external）があること
+      （「未回答」「問いかけ未実施」は確認状態として受け付け、警告にしない）
+    - 保留・N/A：理由（pending_reason・na_reason）があること
+    書式の誤り（未知の項目・未知の確認状態・運用証拠の type や ref の欠け）は InputError にする。
+    """
+    items_file_given = items_raw is not None
+    if items_raw is None:
+        items_raw = {}
+    if not isinstance(items_raw, dict):
+        raise InputError('項目の補足は {"A": {...}, ...} のオブジェクトである必要があります')
+    unknown = [k for k in items_raw if k not in KEYS16]
+    if unknown:
+        raise InputError(f"項目の補足に A〜P 以外の項目があります: {', '.join(sorted(unknown))}")
+
+    warnings: List[Dict[str, Any]] = []
+
+    def warn(code: str, item: str, message: str, **extra: Any) -> None:
+        warnings.append({"code": code, "item": item, "message": message, **extra})
+
+    for k in KEYS16:
+        extra = items_raw.get(k) or {}
+        if not isinstance(extra, dict):
+            raise InputError(f"項目 {k} の補足はオブジェクトである必要があります")
+        s = scores[k]
+
+        external = extra.get("external")
+        if external is not None and external not in EXTERNAL_STATUSES:
+            raise InputError(
+                f"項目 {k} の external は {' / '.join(EXTERNAL_STATUSES)} のいずれかにしてください: {external!r}"
+            )
+        if k in EXTERNAL_ITEMS and s != "N/A" and (s is None or s <= 0) and external is None:
+            state = "保留" if s is None else f"スコア {s}"
+            warn(
+                "external-status-missing",
+                k,
+                f"{k} は{state}で外部運用の確認対象です。external に {' / '.join(EXTERNAL_STATUSES)} のいずれかを書いてください",
+            )
+
+        if s is None:
+            if not _text(extra.get("pending_reason")):
+                warn("pending-reason-missing", k, f"{k} は保留です。pending_reason に保留の理由を書いてください")
+            continue
+        if s == "N/A":
+            if not _text(extra.get("na_reason")):
+                warn("na-reason-missing", k, f"{k} は N/A です。na_reason に適用不能の理由を書いてください")
+            continue
+
+        ops = extra.get("operational_evidence")
+        if ops is not None and not isinstance(ops, list):
+            raise InputError(f"項目 {k} の operational_evidence は配列である必要があります")
+        ops = ops or []
+        reasons = [_check_operational_entry(e, f"項目 {k} の operational_evidence[{i}]", ev) for i, e in enumerate(ops)]
+        if s >= 3:
+            sufficient = [e for e, r in zip(ops, reasons) if r is None]
+            if not ops:
+                warn(
+                    "operational-evidence-missing",
+                    k,
+                    f"{k} はレベル {s} ですが、運用証拠（operational_evidence）の参照がありません。存在だけならレベル 2 止まりです",
+                )
+            elif not sufficient:
+                warn(
+                    "operational-evidence-insufficient",
+                    k,
+                    f"{k} はレベル {s} ですが、集計期間内の運用実績を示す運用証拠がありません",
+                    reasons=[r for r in reasons if r is not None],
+                )
+            elif all(e["type"] == "pr_status" for e in sufficient):
+                warn(
+                    "operational-evidence-substitute",
+                    k,
+                    f"{k} の運用証拠はマージ済み PR のステータス件数（代替証拠）だけです。評価の限界に代替証拠である旨を書いてください",
+                )
+
+        threshold = QUALITATIVE_THRESHOLDS.get(k)
+        if threshold is not None and s >= threshold:
+            q = extra.get("qualitative")
+            if q is not None and not isinstance(q, dict):
+                raise InputError(f"項目 {k} の qualitative はオブジェクトである必要があります")
+            q = q or {}
+            missing = [label for field, label in QUALITATIVE_ELEMENTS if not _text(q.get(field))]
+            if missing:
+                warn(
+                    "qualitative-elements-missing",
+                    k,
+                    f"{k} はレベル {s}（{threshold} 以上）なので手動確認の 3 要素が要ります。欠けている要素: {'・'.join(missing)}",
+                    missing=missing,
+                )
+            if q.get("retired") is True:
+                warn(
+                    "qualitative-retired",
+                    k,
+                    f"{k} の質的条件の根拠は廃止済みのゲート・指標です。廃止前の過去実績だけでレベル {threshold} 以上に上げません",
+                )
+
+    return {"items_file_given": items_file_given, "warnings": warnings}
 
 
 def check_evidence(doc: Any) -> Dict[str, Any]:
@@ -277,11 +444,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--scores", help="16 項目のスコアの JSON ファイル")
     group.add_argument("--scores-json", help="16 項目のスコアの JSON 文字列")
+    parser.add_argument("--items", help="項目ごとの補足（運用証拠・質的条件の 3 要素・外部運用の確認状態）の JSON ファイル")
     parser.add_argument("--evidence", help="証拠収集スクリプト（collect_evidence.py）が出力した証拠 JSON ファイル")
     args = parser.parse_args(argv)
 
     if not (args.scores or args.scores_json or args.evidence):
         print("エラー: --scores / --scores-json / --evidence のいずれかを指定してください", file=sys.stderr)
+        return 1
+    if args.items is not None and not (args.scores or args.scores_json):
+        print("エラー: --items は --scores または --scores-json と一緒に指定してください", file=sys.stderr)
         return 1
     try:
         scores_result = None
@@ -293,14 +464,25 @@ def main(argv: Optional[List[str]] = None) -> int:
             except json.JSONDecodeError:
                 raise InputError("スコアの入力が正しい JSON ではありません") from None
             scores_result = summarize_scores(raw)
+        evidence_doc = None
         evidence_result = None
         if args.evidence is not None:
-            evidence_result = check_evidence(load_json_file(args.evidence, "証拠 JSON ファイル"))
+            evidence_doc = load_json_file(args.evidence, "証拠 JSON ファイル")
+            evidence_result = check_evidence(evidence_doc)
+        item_result = None
+        if scores_result is not None:
+            items_raw = load_json_file(args.items, "項目の補足ファイル") if args.items is not None else None
+            ev = evidence_doc["evidence"] if evidence_doc is not None else None
+            item_result = check_items(scores_result["items"], items_raw, ev)
     except InputError as e:
         print(f"エラー: {e}", file=sys.stderr)
         return 1
 
-    json.dump({"scores": scores_result, "evidence_checks": evidence_result}, sys.stdout, ensure_ascii=False)
+    json.dump(
+        {"scores": scores_result, "item_checks": item_result, "evidence_checks": evidence_result},
+        sys.stdout,
+        ensure_ascii=False,
+    )
     sys.stdout.write("\n")
     return 0
 

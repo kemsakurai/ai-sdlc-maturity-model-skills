@@ -162,9 +162,10 @@ git clone https://github.com/kemsakurai/ai-sdlc-maturity-model-skills.git /tmp/a
 │       ├── references/
 │       │   ├── collector-setup.md   # 収集器の探索・初回生成・互換性・書き込みなしモード
 │       │   ├── evidence-keys.md     # 証拠キーの仕様・補完クエリ
+│       │   ├── item-notes.md        # scores.json・items.json の書式（保留は null、項目ごとの根拠）と検算の警告
 │       │   └── reassessment.md      # 再評価・同一 HEAD の再採点・再現性測定・フレームワーク差分確認
 │       ├── scripts/
-│       │   ├── verify_assessment.py # スコア集計・検算・証拠 JSON 検査
+│       │   ├── verify_assessment.py # スコア集計・検算・項目ごとの根拠の検査・証拠 JSON 検査
 │       │   ├── score_agreement.py   # 独立した再採点どうしの一致度（重み付き κ）
 │       │   └── freeze_result.py     # 改善アドバイスに渡す採点結果の凍結
 │       └── templates/

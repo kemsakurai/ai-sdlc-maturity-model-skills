@@ -164,9 +164,10 @@ At the end of an assessment, the scoring skill freezes its result into `assessme
 │       ├── references/
 │       │   ├── collector-setup.md   # collector discovery, scaffolding, compatibility, no-write mode
 │       │   ├── evidence-keys.md     # evidence key reference and fallback queries
+│       │   ├── item-notes.md        # scores.json / items.json format (pending = null, per-item grounds) and check warnings
 │       │   └── reassessment.md      # re-assessment, same-HEAD re-scoring, reproducibility, framework diff checks
 │       ├── scripts/
-│       │   ├── verify_assessment.py # score aggregation and evidence sanity checks
+│       │   ├── verify_assessment.py # score aggregation, per-item grounds checks and evidence sanity checks
 │       │   ├── score_agreement.py   # agreement (weighted kappa) between independent re-scorings
 │       │   └── freeze_result.py     # freezes the scoring result for the advice skill
 │       └── templates/

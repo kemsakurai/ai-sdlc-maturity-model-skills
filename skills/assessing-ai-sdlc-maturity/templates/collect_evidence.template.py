@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # =============================================================================
-# 証拠収集スクリプト（読み取り専用、criteria.md 0.3.7 準拠）
+# 証拠収集スクリプト（読み取り専用、criteria.md 0.3.8 準拠）
 # このファイルは assessing-ai-sdlc-maturity スキルによりプロジェクト固有に生成されました。
 # https://github.com/kemsakurai/ai-sdlc-maturity-model-skills
 #
@@ -45,8 +45,8 @@ import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-CRITERIA_VERSION = "0.3.7"
-SKILL_VERSION = "0.3.7"
+CRITERIA_VERSION = "0.3.8"
+SKILL_VERSION = "0.3.8"
 
 # =============================================================================
 # [プロジェクト固有設定ブロック]

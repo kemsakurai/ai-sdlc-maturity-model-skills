@@ -2,6 +2,23 @@
 
 このプロジェクトは [Semantic Versioning](https://semver.org/lang/ja/) に従います。スキル本体と判定基準シートは 1 つの版番号を共有します。`criteria.md` の判定基準を変えたときは、以前の採点と比較できなくなるので、少なくともマイナーバージョンを上げます。patch だけが違う版どうしの採点は比較できます。
 
+## [0.3.8] - 2026-12-08
+
+検算スクリプト `verify_assessment.py` で、保留の項目を扱えるようにし、項目ごとの根拠（運用証拠・質的条件の 3 要素・外部運用の確認状態）の欠けを警告するようにしました。文章の完了条件だけでは、手動確認や `gh run list` の確認を省いたまま採点を終えることを防げなかったためです。`criteria.md` の基準文言も証拠キーも変えていないため patch バージョンとし、0.3.0〜0.3.7 の採点と比較できます。
+
+### 追加
+
+- `verify_assessment.py --items <items.json>`：項目ごとの補足（`freeze_result.py --items` と同じファイル）を検査し、`item_checks.warnings` に出す。レベル 3 以上の運用証拠の欠落・不足（存在だけのキー、`skipped`・`action_required` のみ、未取得のキー）・代替証拠（PR ステータスのみ）、M≥3・L≥4・O≥3 の 3 要素（出どころ・対象期間・判定）の欠けと廃止済み指標、外部運用の確認状態の欠け、保留・N/A の理由の欠けを警告する。`--items` を省略しても補足が無いものとして検査する。警告では終了コードを変えない。
+- `items.json` の欄 `operational_evidence`（`gh_run_list`・`pr_status`・`evidence_key`）と `qualitative`（`source`・`period`・`judgement`・`retired`）。`external` に `未回答`・`問いかけ未実施` を加えた（非対話の実行を警告にしない）。
+- `references/item-notes.md`：`scores.json` と `items.json` の書式、保留の集計規則、警告の意味と対処。
+
+### 変更
+
+- `verify_assessment.py`：スコアの `null` を保留として受け付ける。保留は N/A と同じく集計から除くが、`pending_items` に分けて出し、全体・軸に `provisional`（保留が確定すると最小値が下がりうる）を付ける。すべて保留の軸は `null`、すべて N/A の軸は `"N/A"` で区別する。確定した項目が 0 件でも保留があればエラーにしない。
+- `freeze_result.py`：保留を `"N/A"` に置き換えて集計していたのをやめ、`verify_assessment.py` の集計をそのまま使う（凍結結果の `summary` に軸ごとの `pending_items`・`provisional` が加わる）。
+- `SKILL.md`：手順 3 で `scores.json`・`items.json` に記録し、手順 4 で `--scores --items --evidence` を検算して警告を解消（または評価の限界に記載）することを完了条件にした。保留項目があるときに `--evidence` だけで検査する回避策を削除した。
+- `templates/report.template.md`：結論に「保留にした項目」の行、評価の限界に「保留にした項目」と「検算で消せなかった警告」を加えた（見出しと表の列は変えていない）。
+
 ## [0.3.7] - 2026-12-06
 
 `advising-ai-sdlc-improvements` を実際のリポジトリで初めて回したときに、つまずいた点を直しました。`criteria.md` の基準文言も証拠キーも変えていないため patch バージョンとし、0.3.0〜0.3.6 の採点と比較できます。凍結結果の形（`ai-sdlc-assessment-result/1`）には欄を足しただけなので、0.3.5・0.3.6 で凍結した結果もそのまま助言に使えます（現在の値が無いだけ）。

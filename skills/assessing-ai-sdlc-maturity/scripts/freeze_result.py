@@ -12,7 +12,9 @@
 #   --scores   : A〜P の 16 項目のスコア。-1〜5 の整数・"N/A"・null（保留）。オブジェクトまたは 16 要素の配列
 #   --evidence : 証拠収集スクリプト（collect_evidence.py）が出力した証拠 JSON（ハッシュを取って凍結の証明にする）
 #   --items    : 項目ごとの補足（任意）。{"G": {"evidence_keys": [...], "na_reason": "...",
-#                "pending_reason": "...", "external": "申告あり|申告なし"}}
+#                "pending_reason": "...", "external": "申告あり|申告なし|未回答|問いかけ未実施",
+#                "operational_evidence": [...], "qualitative": {...}}}
+#                （形式と検査は verify_assessment.py --items。凍結には evidence_keys・理由・external だけを写す）
 #   --out      : 書き出す assessment-result.json のパス
 #
 # 出力には、項目ごとのスコアと、criteria.md から機械的に取り出した「参照する証拠キー」と
@@ -128,11 +130,8 @@ def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], cri
         )
 
     scores = normalize(scores_raw)
-    pending = [k for k in KEYS16 if scores[k] is None]
-    # 保留の項目は集計から外す（N/A と同じ扱いで集計し、保留の一覧を別に持つ）
-    summary = summarize_scores({k: ("N/A" if v is None else v) for k, v in scores.items()})
-    summary["pending_items"] = pending
-    summary["na_items"] = [k for k in summary["na_items"] if k not in pending]
+    # 保留の項目は集計から外し、N/A とは別の一覧（pending_items）に持つ（verify_assessment.py と同じ集計）
+    summary = summarize_scores(scores)
 
     ev_keys = sorted((evidence.get("evidence") or {}).keys())
     items: Dict[str, Any] = {}
