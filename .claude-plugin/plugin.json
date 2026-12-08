@@ -1,6 +1,6 @@
 {
   "name": "ai-sdlc-maturity",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "GitHub リポジトリの git 履歴・Issue・PR・Actions を証拠に、AI-SDLC 成熟度を固定の判定基準で採点し、チームの事情に合わせた改善を助言するスキル",
   "author": {
     "name": "kemsakurai",

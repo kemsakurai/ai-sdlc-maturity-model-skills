@@ -63,6 +63,7 @@ check_json "凍結: 項目の状態（採点済み・保留・N/A）" "$WORK/res
 check_json "凍結: criteria.md から参照する証拠キーを取る" "$WORK/result.json" '.items.G.reference_keys == ["g.monitoring_configured", "g.incident_labeled_issues_count"]'
 check_json "凍結: 次のレベルの基準文を原文のまま入れる" "$WORK/result.json" '.items.G.next_level.level == 3 and (.items.G.next_level.criterion | test("ログ/イベントを要約"))'
 check_json "凍結: 保留は集計から外して一覧にする" "$WORK/result.json" '.summary.pending_items == ["H"] and .summary.na_items == ["M"] and .summary.overall.count == 14 and .summary.overall.min == 2'
+check_json "凍結: 保留があれば全体と保留を含む軸を暫定にする（検算と同じ集計）" "$WORK/result.json" '.summary.overall.provisional == true and .summary.overall.pending_count == 1 and (.summary.axes[] | select(.name == "ワークフロー・SDLC 統合") | .pending_items == ["H"] and .provisional == true) and (.summary.axes[] | select(.name == "AI 協働") | .provisional == false)'
 check_json "凍結: 所見・平均を入れない" "$WORK/result.json" '(tostring | test("findings|所見|mean") | not)'
 check_json "凍結: 未取得キーを一覧にする" "$WORK/result.json" '.uncollected_keys == ["m.user_research_issues_count"]'
 check_json "凍結: 参照する証拠キーの現在の値を写す" "$WORK/result.json" '.items.G.evidence_values == {"g.monitoring_configured": true, "g.incident_labeled_issues_count": 2} and .items.A.evidence_values == {}'
@@ -75,6 +76,19 @@ jq '.header.criteria_version = "0.2.0"' "$WORK/evidence.json" > "$WORK/old-evide
 expect_freeze_fail "criteria の版が違う証拠 JSON を拒否" --scores "$WORK/scores.json" --evidence "$WORK/old-evidence.json"
 printf '%s\n' '{"G": {"evidence_keys": ["g.no_such_key"]}}' > "$WORK/bad-items.json"
 expect_freeze_fail "証拠 JSON に無いキーを根拠にした項目を拒否" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/bad-items.json"
+# 検算（verify_assessment.py --items）と同じ書式検査を通す
+printf '%s\n' '{"G": {"external": "たぶん外"}}' > "$WORK/bad-external.json"
+expect_freeze_fail "未知の外部運用の確認状態を拒否" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/bad-external.json"
+printf '%s\n' '{"G": {"evidence_keys": "g.monitoring_configured"}}' > "$WORK/bad-keys.json"
+expect_freeze_fail "配列でない evidence_keys を拒否（例外で落ちない）" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/bad-keys.json"
+if grep -q "Traceback" "$WORK/freeze.err"; then fail "凍結: 書式の誤りでスタックトレースを出さない"; else pass "凍結: 書式の誤りでスタックトレースを出さない"; fi
+printf '%s\n' '{"Z": {}}' > "$WORK/bad-item-key.json"
+expect_freeze_fail "A〜P 以外の項目の補足を拒否" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/bad-item-key.json"
+printf '%s\n' '{"A": {"operational_evidence": [{"type": "gh_run_list", "ref": "ci.yml", "conclusions": {"success": -1}}]}}' > "$WORK/bad-ops.json"
+expect_freeze_fail "運用証拠の要素の書式の誤り（負の件数）を拒否" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/bad-ops.json"
+printf '%s\n' '{"G": {"external": "問いかけ未実施"}, "H": {"pending_reason": "ラベルの取得に失敗", "external": "未回答"}}' > "$WORK/ext-items.json"
+"$PY" "$FREEZE" --scores "$WORK/scores.json" --evidence "$WORK/evidence.json" --items "$WORK/ext-items.json" --out "$WORK/ext-result.json" > /dev/null
+check_json "凍結: 外部運用の確認状態（問いかけ未実施・未回答）をそのまま写す" "$WORK/ext-result.json" '.items.G.external == "問いかけ未実施" and .items.H.external == "未回答"'
 printf '%s\n' '{"A":3}' > "$WORK/short.json"
 expect_freeze_fail "項目の欠けたスコアを拒否" --scores "$WORK/short.json" --evidence "$WORK/evidence.json"
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # verify_assessment.py と score_agreement.py の回帰テスト。
-# 16 項目のスコア集計・検算（N/A 除外・軸別サマリ・平均を出さないこと）と、
+# 16 項目のスコア集計・検算（N/A 除外・保留（null）の区別・軸別サマリ・平均を出さないこと）と、
+# 項目ごとの補足の検査（運用証拠・質的条件の 3 要素・外部運用の確認状態）、
 # 証拠 JSON の検査（未取得 null・上限到達・矛盾件数）、再採点の一致度（一致率・重み付き κ）を検査する。
 #
 # 使い方: bash tests/verify_assessment_test.sh
@@ -117,6 +118,159 @@ check_json "証拠検査: 共著 > 総コミット・PR 件数の食い違い・
 printf '{"header":{}}' > "$WORK/no_evidence.json"
 expect_fail ".evidence の無い証拠 JSON を拒否" --evidence "$WORK/no_evidence.json"
 expect_fail "存在しない証拠 JSON を拒否" --evidence "$WORK/missing.json"
+
+# 4b. 保留（null）: N/A（適用不能）とも 0（未達）とも区別して集計から外す
+OUT="$(verify --scores-json '{"A":3,"B":2,"C":3,"D":4,"E":4,"F":3,"G":null,"H":"N/A","I":4,"J":3,"K":2,"L":null,"M":null,"N":4,"O":0,"P":3}')"
+check_json "保留: エラーにせず処理する" "$OUT" '.scores.valid == true'
+check_json "保留: pending_items と na_items を分ける" "$OUT" '.scores.pending_items == ["G","L","M"] and .scores.na_items == ["H"] and .scores.items.G == null'
+check_json "保留: 集計は確定した 12 項目だけ（0 は未達として含める）" "$OUT" '.scores.overall.count == 12 and .scores.overall.pending_count == 3 and .scores.overall.min == 0 and .scores.overall.min_items == ["O"]'
+check_json "保留: 全体の最小値は暫定（provisional）" "$OUT" '.scores.overall.provisional == true'
+check_json "保留: すべて保留の軸（AI 協働）は null で、N/A と区別する" "$OUT" '.scores.axes[] | select(.name == "AI 協働") | (.min == null and .median == null and .pending_items == ["L","M"] and .provisional == true)'
+check_json "保留: 保留と N/A が混じる軸は確定分で集計し暫定にする" "$OUT" '.scores.axes[] | select(.name == "ワークフロー・SDLC 統合") | (.min == 2 and .na_items == ["H"] and .pending_items == ["G"] and .provisional == true)'
+check_json "保留: 保留の無い軸は確定（provisional が false）" "$OUT" '.scores.axes[] | select(.name == "ツーリング統合") | (.provisional == false and .pending_items == [])'
+OUT="$(verify --scores-json '[3,2,3,4,4,3,2,4,4,3,2,3,2,4,2,3]')"
+check_json "保留なし: provisional が false・pending_items が空" "$OUT" '.scores.overall.provisional == false and .scores.pending_items == []'
+OUT="$(verify --scores-json '[null,"N/A","N/A","N/A","N/A","N/A","N/A","N/A","N/A","N/A","N/A","N/A","N/A","N/A","N/A","N/A"]')"
+check_json "保留: 確定した項目が 0 件でも保留があれば処理し、全体は null" "$OUT" '.scores.overall.count == 0 and .scores.overall.median == null and .scores.overall.min == null and .scores.pending_items == ["A"]'
+expect_fail "文字列の保留値（\"PENDING\"）は受け付けない（保留は null）" --scores-json '["PENDING",2,3,4,4,3,2,4,4,3,2,3,2,4,2,3]'
+expect_fail "項目の欠落は保留とみなさない" --scores-json '{"A":3}'
+
+# 4c. 項目ごとの補足の検査（運用証拠・質的条件の 3 要素・外部運用の確認状態）
+SC_ALL='{"A":2,"B":2,"C":2,"D":3,"E":3,"F":3,"G":0,"H":null,"I":3,"J":2,"K":2,"L":4,"M":3,"N":"N/A","O":3,"P":1}'
+OUT="$(verify --scores-json "$SC_ALL")"
+check_json "補足なし: それでも検査し、items_file_given が false" "$OUT" '.item_checks.items_file_given == false'
+check_json "補足なし: レベル 3 以上（D,E,F,I,L,M,O）すべてに運用証拠の欠落" "$OUT" '[.item_checks.warnings[] | select(.code == "operational-evidence-missing") | .item] == ["D","E","F","I","L","M","O"]'
+check_json "補足なし: M≥3・L≥4・O≥3 に 3 要素の欠落" "$OUT" '[.item_checks.warnings[] | select(.code == "qualitative-elements-missing") | .item] == ["L","M","O"]'
+check_json "補足なし: 外部運用の対象（G=0・H 保留）に確認状態の欠落、N/A の N は対象外" "$OUT" '[.item_checks.warnings[] | select(.code == "external-status-missing") | .item] == ["G","H"]'
+check_json "補足なし: 保留と N/A の理由の欠落" "$OUT" '([.item_checks.warnings[] | select(.code == "pending-reason-missing") | .item] == ["H"]) and ([.item_checks.warnings[] | select(.code == "na-reason-missing") | .item] == ["N"])'
+check_json "スコアを渡さないときは item_checks が null" "$(verify --evidence "$WORK/evidence.json")" '.item_checks == null'
+
+cat > "$WORK/items_evidence.json" <<'JSON'
+{"evidence": {
+  "e.test_files_count": {"value": 40, "limit": null},
+  "a.rule_change_commits_window": {"value": 12, "limit": null},
+  "l.ai_pr_stats_window": {"value": null, "error": "HTTP 502", "limit": 500},
+  "d.commits_window": {"value": 120, "limit": null}
+}}
+JSON
+cat > "$WORK/items.json" <<'JSON'
+{
+  "D": {"operational_evidence": [{"type": "evidence_key", "ref": "d.commits_window"}]},
+  "E": {"operational_evidence": [{"type": "evidence_key", "ref": "e.test_files_count"}]},
+  "F": {"operational_evidence": [{"type": "gh_run_list", "ref": "deploy.yml", "conclusions": {"skipped": 8, "action_required": 2}}]},
+  "I": {"operational_evidence": [{"type": "pr_status", "ref": "merged PR の status", "conclusions": {"success": 30, "failure": 2}}]},
+  "L": {"operational_evidence": [{"type": "evidence_key", "ref": "l.ai_pr_stats_window"}],
+        "qualitative": {"source": "PR #12 のレビュー者 alice, bob"}},
+  "M": {"operational_evidence": [{"type": "gh_run_list", "ref": "persona.yml", "conclusions": {"success": 3}}],
+        "qualitative": {"source": "m.user_research_issues_count = 4"}},
+  "O": {"operational_evidence": [{"type": "gh_run_list", "ref": "metrics.yml", "conclusions": {"success": 13, "failure": 0}}],
+        "qualitative": {"source": "docs/metrics.md:10", "period": "2024-01〜2024-06", "judgement": "フロー指標を月次で記録していた", "retired": true}},
+  "G": {"external": "問いかけ未実施"},
+  "H": {"external": "未回答", "pending_reason": "ラベルの取得に失敗"},
+  "N": {"na_reason": "利用者がいないライブラリ"}
+}
+JSON
+OUT="$(verify --scores-json "$SC_ALL" --items "$WORK/items.json" --evidence "$WORK/items_evidence.json")"
+check_json "補足あり: items_file_given が true" "$OUT" '.item_checks.items_file_given == true'
+check_json "運用証拠: 窓内の実績キー（D）は足りる" "$OUT" '[.item_checks.warnings[] | select(.item == "D")] == []'
+check_json "運用証拠: 存在だけのキー（E の e.test_files_count）は不足" "$OUT" '.item_checks.warnings[] | select(.item == "E") | .code == "operational-evidence-insufficient" and (.reasons[0] | test("存在を示すだけ"))'
+check_json "運用証拠: skipped・action_required のみ（F）は不足" "$OUT" '.item_checks.warnings[] | select(.item == "F") | .code == "operational-evidence-insufficient" and (.reasons[0] | test("success が 0 件"))'
+check_json "運用証拠: PR ステータスだけ（I）は代替証拠として警告" "$OUT" '[.item_checks.warnings[] | select(.item == "I") | .code] == ["operational-evidence-substitute"]'
+check_json "運用証拠: 未取得（null）のキー（L）は不足" "$OUT" '.item_checks.warnings[] | select(.item == "L" and .code == "operational-evidence-insufficient") | .reasons[0] | test("未取得")'
+check_json "質的条件: L のログイン名のみは対象期間・判定が欠ける" "$OUT" '.item_checks.warnings[] | select(.item == "L" and .code == "qualitative-elements-missing") | .missing == ["対象期間","判定"]'
+check_json "質的条件: M の件数のみは対象期間・判定が欠ける" "$OUT" '.item_checks.warnings[] | select(.item == "M" and .code == "qualitative-elements-missing") | .missing == ["対象期間","判定"]'
+check_json "質的条件: O の廃止指標は 3 要素がそろっていても警告" "$OUT" '[.item_checks.warnings[] | select(.item == "O") | .code] == ["qualitative-retired"]'
+check_json "外部運用: 問いかけ未実施（G）・未回答（H）は警告しない" "$OUT" '[.item_checks.warnings[] | select(.item == "G" or .item == "H")] == []'
+check_json "理由: N/A の理由があれば警告しない" "$OUT" '[.item_checks.warnings[] | select(.item == "N")] == []'
+OUT="$(verify --scores-json "$SC_ALL" --items "$WORK/items.json")"
+check_json "運用証拠: 証拠 JSON なしでも存在だけのキーは不足" "$OUT" '.item_checks.warnings[] | select(.item == "E") | .code == "operational-evidence-insufficient"'
+
+printf '%s\n' '{"G": {"external": "たぶん外"}}' > "$WORK/bad_external.json"
+expect_fail "外部運用: 未知の確認状態を拒否" --scores-json "$SC_ALL" --items "$WORK/bad_external.json"
+printf '%s\n' '{"D": {"operational_evidence": [{"type": "screenshot", "ref": "x"}]}}' > "$WORK/bad_type.json"
+expect_fail "運用証拠: 未知の type を拒否" --scores-json "$SC_ALL" --items "$WORK/bad_type.json"
+printf '%s\n' '{"Z": {}}' > "$WORK/bad_item.json"
+expect_fail "補足: A〜P 以外の項目を拒否" --scores-json "$SC_ALL" --items "$WORK/bad_item.json"
+expect_fail "補足: --items だけ（スコアなし）を拒否" --items "$WORK/items.json"
+printf '%s\n' '{"G": {"evidence_keys": "g.monitoring_configured"}}' > "$WORK/bad_keys.json"
+expect_fail "補足: evidence_keys が配列でないものを拒否" --scores-json "$SC_ALL" --items "$WORK/bad_keys.json"
+printf '%s\n' '{"A": []}' > "$WORK/bad_list.json"
+expect_fail "補足: 項目の値が空配列（オブジェクトでない）を拒否" --scores-json "$SC_ALL" --items "$WORK/bad_list.json"
+printf '%s\n' '{"M": {"qualitative": []}}' > "$WORK/bad_q.json"
+expect_fail "補足: qualitative が空配列を拒否" --scores-json "$SC_ALL" --items "$WORK/bad_q.json"
+printf '%s\n' '{"D": {"operational_evidence": [{"type": "gh_run_list", "ref": "ci.yml", "conclusions": {"success": 1, "failure": -1}}]}}' > "$WORK/bad_neg.json"
+expect_fail "運用証拠: 負の件数を拒否" --scores-json "$SC_ALL" --items "$WORK/bad_neg.json"
+printf '%s\n' '{"D": {"operational_evidence": [{"type": "gh_run_list", "conclusions": {"success": 1}}]}}' > "$WORK/bad_ref.json"
+expect_fail "運用証拠: ref の欠けを拒否" --scores-json "$SC_ALL" --items "$WORK/bad_ref.json"
+
+# 4d. 抜け道と境界（セカンドオピニオンレビューの指摘）
+SC_EDGE='{"A":3,"B":3,"C":2,"D":2,"E":3,"F":3,"G":-1,"H":"N/A","I":2,"J":2,"K":2,"L":3,"M":3,"N":0,"O":2,"P":1}'
+cat > "$WORK/edge_evidence.json" <<'JSON'
+{"evidence": {
+  "a.rule_change_commits_window": {"value": 0, "limit": null},
+  "d.commits_window": {"value": 120, "limit": null},
+  "f.deploy_runs": {"value": {"deploy.yml": {"skipped": 8, "failure": 2}}, "limit": 500},
+  "m.user_research_issues_count": {"value": 4, "limit": null},
+  "m.user_research_labels_count": {"value": 9, "limit": 1000}
+}}
+JSON
+cat > "$WORK/edge_items.json" <<'JSON'
+{
+  "A": {"operational_evidence": [{"type": "evidence_key", "ref": "a.rule_change_commits_window"}]},
+  "B": {"operational_evidence": [{"type": "gh_run_list", "ref": "pbi-lint.yml", "conclusions": {"success": 50}}],
+        "qualitative": {"retired": true}},
+  "E": {"operational_evidence": [{"type": "evidence_key", "ref": "d.commits_window"},
+                                 {"type": "gh_run_list", "ref": "test.yml", "conclusions": {"success": 0, "failure": 4}}]},
+  "F": {"operational_evidence": [{"type": "evidence_key", "ref": "f.deploy_runs"}]},
+  "L": {"operational_evidence": [{"type": "pr_status", "ref": "status", "conclusions": {"success": 3}},
+                                 {"type": "gh_run_list", "ref": "review.yml", "conclusions": {"success": 3}}]},
+  "M": {"operational_evidence": [{"type": "evidence_key", "ref": "m.user_research_labels_count"},
+                                 {"type": "evidence_key", "ref": "m.user_research_issues_count"}],
+        "qualitative": {"source": "Issue #40", "period": "   ", "judgement": "実データと照合し採否を記録"}},
+  "N": {"external": "申告あり"}
+}
+JSON
+OUT="$(verify --scores-json "$SC_EDGE" --items "$WORK/edge_items.json" --evidence "$WORK/edge_evidence.json")"
+check_json "抜け道: 値が 0 の窓内キー（A）は不足" "$OUT" '.item_checks.warnings[] | select(.item == "A") | .code == "operational-evidence-insufficient" and (.reasons[0] | test("値が 0"))'
+check_json "抜け道: ほかの項目のキー（E の d.commits_window）は数えない。CI の failure は実行実績として数える" "$OUT" '[.item_checks.warnings[] | select(.item == "E")] == []'
+OUT_E_ONLY="$(printf '%s' '{"E": {"operational_evidence": [{"type": "evidence_key", "ref": "d.commits_window"}]}}' > "$WORK/e_only.json"; verify --scores-json "$SC_EDGE" --items "$WORK/e_only.json" --evidence "$WORK/edge_evidence.json")"
+check_json "抜け道: ほかの項目のキーだけ（E の d.commits_window）は不足" "$OUT_E_ONLY" '.item_checks.warnings[] | select(.item == "E") | .code == "operational-evidence-insufficient" and (.reasons[0] | test("項目 E の証拠キーではありません"))'
+check_json "抜け道: f.deploy_runs が skipped・failure だけ（F）は不足" "$OUT" '.item_checks.warnings[] | select(.item == "F") | .code == "operational-evidence-insufficient" and (.reasons[0] | test("success が 0 件"))'
+check_json "廃止指標: M・L・O 以外（B の pbi-lint）でも警告" "$OUT" '[.item_checks.warnings[] | select(.item == "B") | .code] == ["qualitative-retired"]'
+check_json "運用証拠: pr_status と gh_run_list の混在（L）は代替証拠にしない。L=3 は 3 要素不要" "$OUT" '[.item_checks.warnings[] | select(.item == "L")] == []'
+check_json "運用証拠: 窓内の m.user_research_issues_count は実績、ラベルの延べ数は数えない（M に運用証拠の警告なし）" "$OUT" '[.item_checks.warnings[] | select(.item == "M" and (.code | startswith("operational")))] == []'
+check_json "質的条件: 空白だけの対象期間は欠けとみなす" "$OUT" '.item_checks.warnings[] | select(.item == "M" and .code == "qualitative-elements-missing") | .missing == ["対象期間"]'
+check_json "質的条件: O=2 は 3 要素不要" "$OUT" '[.item_checks.warnings[] | select(.item == "O" and .code == "qualitative-elements-missing")] == []'
+check_json "外部運用: G=-1 は対象、P=1 は対象外、N の申告ありは警告しない" "$OUT" '[.item_checks.warnings[] | select(.code == "external-status-missing") | .item] == ["G"]'
+OUT="$(verify --scores-json '{"A":3,"B":2,"C":3,"D":4,"E":4,"F":3,"G":2,"H":4,"I":4,"J":3,"K":2,"L":null,"M":"N/A","N":4,"O":2,"P":3}')"
+check_json "保留: 保留と N/A だけの軸（L 保留・M N/A）は null で暫定" "$OUT" '.scores.axes[] | select(.name == "AI 協働") | (.min == null and .median == null and .provisional == true and .na_items == ["M"])'
+OUT="$(verify --scores-json '[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]')"
+check_json "保留: 全 16 項目が保留でも処理し、全体は null" "$OUT" '.scores.overall.count == 0 and .scores.overall.min == null and (.scores.pending_items | length) == 16'
+
+# 4e. 再レビューの指摘（末尾でない _window・PR 件数だけの L・conclusions の欠け・証拠 JSON に無いキー）
+SC_RE='{"A":2,"B":2,"C":2,"D":2,"E":3,"F":2,"G":2,"H":2,"I":3,"J":3,"K":2,"L":3,"M":2,"N":3,"O":2,"P":2}'
+cat > "$WORK/re_evidence.json" <<'JSON'
+{"evidence": {
+  "n.retro_prs_window_count": {"value": 6, "limit": null},
+  "l.ai_pr_stats_window": {"value": {"count": 10, "ai_authored": 0, "ai_reviewed": 0, "human_approved_after_ai_review": 0}, "limit": 500}
+}}
+JSON
+cat > "$WORK/re_items.json" <<'JSON'
+{
+  "N": {"operational_evidence": [{"type": "evidence_key", "ref": "n.retro_prs_window_count"}]},
+  "L": {"operational_evidence": [{"type": "evidence_key", "ref": "l.ai_pr_stats_window"}]},
+  "E": {"operational_evidence": [{"type": "gh_run_list", "ref": "test.yml"}]},
+  "I": {"operational_evidence": [{"type": "gh_run_list", "ref": "hooks.yml", "conclusions": {}}]},
+  "J": {"operational_evidence": [{"type": "evidence_key", "ref": "j.no_such_window"}]}
+}
+JSON
+OUT="$(verify --scores-json "$SC_RE" --items "$WORK/re_items.json" --evidence "$WORK/re_evidence.json")"
+check_json "運用証拠: 末尾でない _window（n.retro_prs_window_count）も窓内の実績として数える" "$OUT" '[.item_checks.warnings[] | select(.item == "N")] == []'
+check_json "運用証拠: PR はあっても AI の関与が 0 件の l.ai_pr_stats_window は不足" "$OUT" '.item_checks.warnings[] | select(.item == "L" and .code == "operational-evidence-insufficient") | .reasons[0] | test("PR の件数だけでは")'
+check_json "運用証拠: conclusions の無い・空の gh_run_list は不足" "$OUT" '([.item_checks.warnings[] | select(.item == "E" or .item == "I") | .code] == ["operational-evidence-insufficient","operational-evidence-insufficient"])'
+check_json "運用証拠: 証拠 JSON に無いキーは不足" "$OUT" '.item_checks.warnings[] | select(.item == "J") | .reasons[0] | test("証拠 JSON にありません")'
+printf '%s\n' '{"H": {"operational_evidence": [{"type": "screenshot", "ref": "x"}]}}' > "$WORK/bad_type_pending.json"
+expect_fail "運用証拠: 保留の項目でも未知の type を拒否（書式検査はスコアによらない）" --scores-json '{"A":2,"B":2,"C":2,"D":2,"E":2,"F":2,"G":2,"H":null,"I":2,"J":2,"K":2,"L":2,"M":2,"N":2,"O":2,"P":2}' --items "$WORK/bad_type_pending.json"
 
 # 5. 再採点の一致度（score_agreement.py）
 printf '%s\n' '{"model":"model-x","scores":[3,2,3,4,4,3,2,4,4,3,2,3,2,4,2,3]}' > "$WORK/run1.json"

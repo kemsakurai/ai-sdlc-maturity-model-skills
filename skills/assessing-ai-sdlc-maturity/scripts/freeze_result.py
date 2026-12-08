@@ -12,7 +12,9 @@
 #   --scores   : A〜P の 16 項目のスコア。-1〜5 の整数・"N/A"・null（保留）。オブジェクトまたは 16 要素の配列
 #   --evidence : 証拠収集スクリプト（collect_evidence.py）が出力した証拠 JSON（ハッシュを取って凍結の証明にする）
 #   --items    : 項目ごとの補足（任意）。{"G": {"evidence_keys": [...], "na_reason": "...",
-#                "pending_reason": "...", "external": "申告あり|申告なし"}}
+#                "pending_reason": "...", "external": "申告あり|申告なし|未回答|問いかけ未実施",
+#                "operational_evidence": [...], "qualitative": {...}}}
+#                （形式と検査は verify_assessment.py --items。凍結には evidence_keys・理由・external だけを写す）
 #   --out      : 書き出す assessment-result.json のパス
 #
 # 出力には、項目ごとのスコアと、criteria.md から機械的に取り出した「参照する証拠キー」と
@@ -33,7 +35,13 @@ import sys
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from verify_assessment import KEYS16, InputError, check_evidence, summarize_scores  # noqa: E402
+from verify_assessment import (  # noqa: E402
+    KEYS16,
+    InputError,
+    check_evidence,
+    summarize_scores,
+    validate_items_format,
+)
 
 SCHEMA = "ai-sdlc-assessment-result/1"
 CRITERIA_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "criteria.md")
@@ -110,7 +118,9 @@ def normalize(raw: Any) -> Dict[str, Any]:
     return out
 
 
-def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], criteria: Dict[str, Any]) -> Dict[str, Any]:
+def freeze(
+    scores_raw: Any, evidence_path: str, items_extra: Optional[Dict[str, Any]], criteria: Dict[str, Any]
+) -> Dict[str, Any]:
     """凍結した採点結果の辞書を作る。"""
     with open(evidence_path, "rb") as f:
         evidence_bytes = f.read()
@@ -119,6 +129,8 @@ def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], cri
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise InputError(f"証拠 JSON ファイルが正しい JSON ではありません: {evidence_path}") from None
     checks = check_evidence(evidence)
+    # 検算（verify_assessment.py --items）と同じ書式検査を通す。通らない補足は凍結しない
+    items_extra = validate_items_format(items_extra, evidence.get("evidence") or {})
     header = evidence.get("header") or {}
 
     if major_minor(header.get("criteria_version")) != major_minor(criteria["version"]):
@@ -128,25 +140,19 @@ def freeze(scores_raw: Any, evidence_path: str, items_extra: Dict[str, Any], cri
         )
 
     scores = normalize(scores_raw)
-    pending = [k for k in KEYS16 if scores[k] is None]
-    # 保留の項目は集計から外す（N/A と同じ扱いで集計し、保留の一覧を別に持つ）
-    summary = summarize_scores({k: ("N/A" if v is None else v) for k, v in scores.items()})
-    summary["pending_items"] = pending
-    summary["na_items"] = [k for k in summary["na_items"] if k not in pending]
+    # 保留の項目は集計から外し、N/A とは別の一覧（pending_items）に持つ（verify_assessment.py と同じ集計）
+    summary = summarize_scores(scores)
 
     ev_keys = sorted((evidence.get("evidence") or {}).keys())
     items: Dict[str, Any] = {}
     for k in KEYS16:
         c = criteria["items"][k]
-        extra = items_extra.get(k) or {}
+        extra = items_extra.get(k, {})
         s = scores[k]
         status = "pending" if s is None else ("na" if s == "N/A" else "scored")
         next_level = None
         if status == "scored" and s < 5:
             next_level = {"level": s + 1, "criterion": c["levels"].get(s + 1)}
-        unknown_keys = [x for x in extra.get("evidence_keys") or [] if x not in ev_keys]
-        if unknown_keys:
-            raise InputError(f"項目 {k} の evidence_keys に、証拠 JSON に無いキーがあります: {', '.join(unknown_keys)}")
         # 改善アドバイスが成功の判定の閾値を現在の値から決められるよう、参照する証拠キーと
         # 根拠にしたキーの値だけを写す（収集器の値そのもの。解釈・所見は入れない）
         ev = evidence.get("evidence") or {}
@@ -206,7 +212,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         criteria = parse_criteria(args.criteria)
         if not os.path.isfile(args.evidence):
             raise InputError(f"証拠 JSON ファイルが見つかりません: {args.evidence}")
-        items_extra = load_json(args.items, "項目の補足ファイル") if args.items else {}
+        items_extra = load_json(args.items, "項目の補足ファイル") if args.items else None
         result = freeze(load_json(args.scores, "スコアファイル"), args.evidence, items_extra, criteria)
     except InputError as e:
         print(f"エラー: {e}", file=sys.stderr)

@@ -22,8 +22,8 @@
       "uncommitted_changes": false
     },
     "assessed_at": "YYYY-MM-DD",
-    "criteria_version": "0.3.7",
-    "skill_version": "0.3.7",
+    "criteria_version": "0.3.8",
+    "skill_version": "0.3.8",
     "framework_checked_at": null,
     "scoring_model": "claude-opus-5-5",
     "preflight": {
